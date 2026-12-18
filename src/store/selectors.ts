@@ -92,12 +92,14 @@ export function matchesQuery(todo: Todo, query: string): boolean {
 }
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
-const newestFirst = (a: Todo, b: Todo) => b.createdAt.localeCompare(a.createdAt);
+// ISO 날짜·시각 문자열은 사전순 = 시간순이라 localeCompare(로캘 처리, 느림) 대신 단순 비교를 쓴다
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const newestFirst = (a: Todo, b: Todo) => cmp(b.createdAt, a.createdAt);
 const dueAsc = (a: Todo, b: Todo) => {
   if (a.dueDate === b.dueDate) return 0;
   if (!a.dueDate) return 1; // 마감일 없는 항목은 뒤로
   if (!b.dueDate) return -1;
-  return a.dueDate.localeCompare(b.dueDate);
+  return cmp(a.dueDate, b.dueDate);
 };
 
 /** 정렬 기준: 마감일(빠른 순, 없음은 뒤) · 우선순위(높음 먼저) · 생성일(최신 먼저) */

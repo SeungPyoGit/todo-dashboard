@@ -10,6 +10,12 @@ const itemTitles = () =>
   within(list())
     .getAllByRole('button', { name: /상세 보기$/ })
     .map((b) => b.querySelector('[data-slot="todo-title"]')?.textContent);
+/** 할 일 한 줄(li). 마감일·우선순위·카테고리 표시는 '열기' 버튼 밖, 같은 줄에 있다 */
+const rowOf = (title: string) => {
+  const row = screen.getByRole('button', { name: strings.todo.open(title) }).closest('li');
+  if (!row) throw new Error(`"${title}" 행이 없다`);
+  return row;
+};
 
 beforeEach(() => {
   // 날짜 표기를 고정한다 (2026-12-18 금요일). 타이머는 실제 것을 써서 user-event가 동작하게 한다.
@@ -108,9 +114,7 @@ describe('마감일 표시 (F-05)', () => {
     });
 
     const timeOf = (title: string) =>
-      within(screen.getByRole('button', { name: strings.todo.open(title) })).getByText(
-        (_, el) => el?.tagName === 'TIME',
-      );
+      within(rowOf(title)).getByText((_, el) => el?.tagName === 'TIME');
 
     expect(timeOf('오늘 것')).toHaveAttribute('data-status', 'today');
     expect(timeOf('오늘 것')).toHaveTextContent('오늘');
@@ -156,12 +160,21 @@ describe('상세 패널 (F-02)', () => {
     await user.click(screen.getByRole('button', { name: strings.todo.open('보고서') }));
     const panel = await screen.findByRole('dialog');
 
-    await user.click(within(panel).getByRole('button', { name: strings.detail.dueDate }));
+    // 이름 = '마감일' + 보이는 값 (WCAG 2.5.3)
+    await user.click(
+      within(panel).getByRole('button', {
+        name: `${strings.detail.dueDate} ${strings.detail.pickDate}`,
+      }),
+    );
     const calendar = await screen.findByRole('grid');
     await user.click(within(calendar).getByRole('button', { name: /12월 24일/ }));
 
     expect(store().todos[0]?.dueDate).toBe('2026-12-24');
-    expect(within(panel).getByText('2026년 12월 24일 (목)')).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', {
+        name: `${strings.detail.dueDate} 2026년 12월 24일 (목)`,
+      }),
+    ).toBeInTheDocument();
 
     await user.click(within(panel).getByRole('button', { name: strings.detail.clearDate }));
     expect(store().todos[0]).not.toHaveProperty('dueDate');
@@ -197,9 +210,7 @@ describe('카테고리 (F-07)', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    expect(
-      within(screen.getByRole('button', { name: strings.todo.open('보고서') })).getByText('업무'),
-    ).toBeInTheDocument();
+    expect(within(rowOf('보고서')).getByText('업무')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: strings.categories.remove('업무') }));
     expect(store().categories).toHaveLength(0);

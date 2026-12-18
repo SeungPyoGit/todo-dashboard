@@ -5,7 +5,8 @@ import type { Todo } from '@/types';
 
 const STATUS_CLASS = {
   overdue: 'text-red-600 dark:text-red-400 font-medium',
-  today: 'text-orange-600 dark:text-orange-400 font-medium',
+  // orange-600은 흰 배경 대비 3.6:1이라 AA(4.5:1)를 넘는 700을 쓴다
+  today: 'text-orange-700 dark:text-orange-400 font-medium',
   upcoming: 'text-muted-foreground',
   none: '',
 } as const;

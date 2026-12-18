@@ -18,7 +18,7 @@ const filterBar = () => screen.getByRole('region', { name: strings.filters.label
 const sidebarNav = () => screen.getByRole('navigation', { name: strings.sidebar.viewsHeading });
 const summaryCard = (label: string) =>
   within(screen.getByRole('region', { name: strings.summary.heading })).getByRole('button', {
-    name: label,
+    name: new RegExp(`^${label}`), // 이름 = 보이는 글자(라벨·값·설명)
   });
 
 const work = makeCategory({ name: '업무', color: 'blue' });

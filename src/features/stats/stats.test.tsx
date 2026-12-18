@@ -16,7 +16,7 @@ afterEach(() => {
 
 const card = (label: string) =>
   within(screen.getByRole('region', { name: strings.summary.heading })).getByRole('button', {
-    name: label,
+    name: new RegExp(`^${label}`), // 이름 = 보이는 글자(라벨·값·설명)
   });
 const chartCard = (title: string) => screen.getByRole('region', { name: title });
 

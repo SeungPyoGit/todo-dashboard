@@ -1,4 +1,4 @@
-import { useId, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { CARD_VIEWS } from '@/features/filters/views';
 import { getSummary, toPercent } from '@/lib/stats';
@@ -65,15 +65,14 @@ interface StatCardProps {
 }
 
 function StatCard({ label, value, hint, view, warning = false }: StatCardProps) {
-  const labelId = useId();
   const filter = useTodoStore(selectFilter);
   const applyView = useTodoStore(selectApplyView);
   const selected = isViewActive(filter, view);
 
+  // 읽히는 이름은 보이는 글자 그대로(라벨·값·설명), 동작 설명은 title로 덧붙인다 (WCAG 2.5.3)
   return (
     <button
       type="button"
-      aria-labelledby={labelId}
       aria-pressed={selected}
       title={strings.summary.cardFilter(label)}
       onClick={() => applyView(selected ? {} : view)}
@@ -81,7 +80,6 @@ function StatCard({ label, value, hint, view, warning = false }: StatCardProps) 
       className="bg-card hover:border-foreground/30 focus-visible:ring-ring/50 aria-pressed:border-foreground aria-pressed:ring-foreground/10 rounded-lg border p-4 text-left transition-colors outline-none focus-visible:ring-[3px] aria-pressed:ring-2 data-[warning]:border-red-300 data-[warning]:bg-red-50 dark:data-[warning]:border-red-900 dark:data-[warning]:bg-red-950/40 data-[warning]:aria-pressed:border-red-600"
     >
       <span
-        id={labelId}
         className={`flex items-center gap-1.5 text-sm ${warning ? 'font-medium text-red-700 dark:text-red-300' : 'text-muted-foreground'}`}
       >
         {warning && <AlertTriangle className="size-4" aria-hidden />}
@@ -92,7 +90,11 @@ function StatCard({ label, value, hint, view, warning = false }: StatCardProps) 
       >
         {typeof value === 'number' ? value.toLocaleString('ko-KR') : value}
       </span>
-      <span className="text-muted-foreground mt-1 block truncate text-xs">{hint}</span>
+      <span
+        className={`mt-1 block text-xs sm:truncate ${warning ? 'text-red-700 dark:text-red-300' : 'text-muted-foreground'}`}
+      >
+        {hint}
+      </span>
     </button>
   );
 }

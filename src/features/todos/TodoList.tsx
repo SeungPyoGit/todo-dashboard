@@ -1,5 +1,6 @@
 import { useMemo, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { parseLocalDate, todayString } from '@/lib/date';
 import { strings } from '@/lib/strings';
 import {
   getVisibleTodos,
@@ -30,7 +31,10 @@ export function TodoList({ onOpen, onDelete, onAddFirst }: TodoListProps) {
 
   const visible = useMemo(() => getVisibleTodos(todos, filter, query), [todos, filter, query]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const now = new Date();
+  // TodoItem이 memo라서 매 렌더 새 Date를 넘기면 1,000개가 모두 다시 그려진다.
+  // 날짜 판정은 '오늘'만 알면 되므로 날짜가 바뀔 때만 새 값을 만든다 (PRD: 1,000개에서 100ms 이내)
+  const today = todayString();
+  const now = useMemo(() => parseLocalDate(today), [today]);
 
   /** F-13: ↑↓ 이동, Space 완료, Del 삭제 (Enter는 버튼 기본 동작으로 상세 열기) */
   const handleKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {

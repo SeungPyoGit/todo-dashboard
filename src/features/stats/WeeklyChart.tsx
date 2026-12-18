@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react';
-import { formatFullDate, formatMonthDay, parseLocalDate } from '@/lib/date';
+import { formatFullDate, formatMonthDay, formatWeekday } from '@/lib/date';
 import { getWeeklyCompletions, niceScale, type DailyCompletion } from '@/lib/stats';
 import { strings } from '@/lib/strings';
 import { selectTodos } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
 import { ChartCard, DataTable } from './ChartCard';
 import { ChartTooltip } from './ChartTooltip';
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 /** 최근 7일 일별 완료 수 막대 차트 (F-12). 한 계열이라 범례 없이 제목이 계열을 말한다. */
 export function WeeklyChart({ className }: { className?: string }) {
@@ -119,7 +117,7 @@ function Columns({ days }: { days: DailyCompletion[] }) {
                   aria-hidden
                   title={formatMonthDay(day.date)}
                 >
-                  {isToday ? strings.charts.today : WEEKDAYS[parseLocalDate(day.date).getDay()]}
+                  {isToday ? strings.charts.today : formatWeekday(day.date)}
                 </span>
               </li>
             );

@@ -5,7 +5,7 @@
 ## 명령어
 
 - npm run dev / npm run build
-- npm run test (Vitest), npm run test:e2e (Playwright)
+- npm run test (Vitest), npm run test:e2e (Playwright), npm run test:perf (성능, 개발 PC에서만)
 - npm run lint, npm run typecheck
 - npm run format (Prettier)
 
@@ -22,3 +22,5 @@
 
 - TypeScript는 6.0.x로 고정: typescript-eslint가 아직 TS 7을 지원하지 않는다 (peer: <6.1)
 - shadcn/ui는 Radix 기반(`components.json`), 컴포넌트 추가는 `npx shadcn@latest add <name>`
+- 사내 PC는 Playwright가 내려받은 브라우저 실행이 막혀(spawn EPERM) E2E는 설치된 Edge·Chrome으로 돈다. Firefox·WebKit은 GitHub Actions(`.github/workflows/ci.yml`)에서 확인한다
+- UI를 바꾸면 axe 검사(`tests/e2e/quality.spec.ts`)도 통과해야 한다. 글자 대비 4.5:1, 버튼의 보이는 글자는 읽히는 이름에 포함

@@ -2,6 +2,7 @@
  * 날짜 판정 순수 함수. 모든 계산은 로컬 날짜('YYYY-MM-DD') 기준이다.
  * 'YYYY-MM-DD' 문자열은 사전순 비교가 곧 날짜순 비교다.
  */
+import { strings } from '@/lib/strings';
 import type { Todo } from '@/types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -90,19 +91,21 @@ export function getDueStatus(
   return 'upcoming';
 }
 
-// Intl의 ko-KR 출력은 ICU 버전마다 요일 괄호 등이 달라서 직접 조립한다
-const KO_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+/** 요일 짧은 이름 ('금') */
+export function formatWeekday(value: string): string {
+  return strings.date.weekdays[parseLocalDate(value).getDay()] ?? '';
+}
 
 /** '2026년 12월 18일 (금)' — 마우스를 올렸을 때 보이는 실제 날짜 */
 export function formatFullDate(value: string): string {
   const d = parseLocalDate(value);
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${KO_WEEKDAYS[d.getDay()]})`;
+  return strings.date.full(d.getFullYear(), d.getMonth() + 1, d.getDate(), formatWeekday(value));
 }
 
 /** '12월 25일' */
 export function formatMonthDay(value: string): string {
   const d = parseLocalDate(value);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  return strings.date.monthDay(d.getMonth() + 1, d.getDate());
 }
 
 export interface RelativeLabels {

@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button';
 import { cn } from 'cn';
 import { strings } from '@/lib/strings';
 import {
-  getVisibleTodos,
   isFilterActive,
+  matchesFilter,
+  matchesQuery,
   selectCategories,
   selectFilter,
   selectResetFilter,
@@ -30,7 +31,11 @@ export function FilterBar() {
   const setFilter = useTodoStore(selectSetFilter);
   const resetFilter = useTodoStore(selectResetFilter);
 
-  const shown = useMemo(() => getVisibleTodos(todos, filter, query).length, [todos, filter, query]);
+  // 개수만 필요하므로 정렬 없이 센다
+  const shown = useMemo(() => {
+    const now = new Date();
+    return todos.filter((t) => matchesFilter(t, filter, now) && matchesQuery(t, query)).length;
+  }, [todos, filter, query]);
   const active = isFilterActive(filter, query);
 
   return (
@@ -41,7 +46,7 @@ export function FilterBar() {
       <div
         role="group"
         aria-label={strings.filters.statusLabel}
-        className="bg-muted flex rounded-md p-0.5"
+        className="flex rounded-md border p-0.5"
       >
         {STATUSES.map((s) => (
           <button
@@ -49,7 +54,7 @@ export function FilterBar() {
             type="button"
             aria-pressed={filter.status === s}
             onClick={() => setFilter({ status: s })}
-            className="text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground focus-visible:ring-ring/50 rounded-sm px-3 py-1 outline-none focus-visible:ring-[3px] aria-pressed:shadow-sm"
+            className="text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring/50 rounded-sm px-3 py-1 outline-none focus-visible:ring-[3px] aria-pressed:font-medium"
           >
             {strings.filters.status[s]}
           </button>

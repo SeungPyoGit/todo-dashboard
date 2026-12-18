@@ -135,8 +135,8 @@ function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) =
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
-                  aria-labelledby={ids.due}
-                  aria-describedby={`${ids.due}-value`}
+                  // 이름 = '마감일' + 보이는 날짜 (보이는 글자가 이름에 들어가야 한다, WCAG 2.5.3)
+                  aria-labelledby={`${ids.due} ${ids.due}-value`}
                   className="flex-1 justify-start font-normal"
                 >
                   <CalendarDays aria-hidden />

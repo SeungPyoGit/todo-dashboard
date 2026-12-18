@@ -127,6 +127,15 @@ export const strings = {
     inDays: (n: number) => `${n}일 후`,
     overdue: (n: number) => `${n}일 지남`,
   },
+  /** ko-KR 날짜 형식. Intl 출력은 ICU 버전마다 요일 괄호 등이 달라서 직접 조립한다 */
+  date: {
+    weekdays: ['일', '월', '화', '수', '목', '금', '토'] as const,
+    full: (y: number, m: number, d: number, weekday: string) => `${y}년 ${m}월 ${d}일 (${weekday})`,
+    monthDay: (m: number, d: number) => `${m}월 ${d}일`,
+  },
+  common: {
+    close: '닫기',
+  },
   detail: {
     heading: '할 일 상세',
     description: '변경 내용은 바로 저장됩니다.',
