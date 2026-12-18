@@ -39,6 +39,8 @@ export const TodoItem = memo(function TodoItem({
         type="button"
         onClick={() => onOpen(todo.id)}
         aria-label={strings.todo.open(todo.title)}
+        data-slot="todo-open"
+        data-todo-id={todo.id}
         className="focus-visible:ring-ring/50 min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-[3px]"
       >
         <span

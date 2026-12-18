@@ -40,6 +40,8 @@ export type PersistedState = Omit<AppState, 'version'>;
 export interface TodoStoreState extends PersistedState {
   /** 저장 실패 메시지. 저장되지 않으며 UI가 사용자에게 알린다. */
   storageError: string | null;
+  /** 검색어 (F-11). 입력 후 디바운스된 값이며 저장하지 않는다. */
+  searchQuery: string;
 }
 
 export interface TodoStoreActions {
@@ -54,6 +56,9 @@ export interface TodoStoreActions {
   setTheme: (theme: ThemePreference) => void;
   setFilter: (patch: Partial<FilterState>) => void;
   resetFilter: () => void;
+  /** 보기 프리셋 적용: 정렬은 유지하고 나머지 조건은 기본값 위에 덮어쓴다 */
+  applyView: (view: Partial<Omit<FilterState, 'sortBy'>>) => void;
+  setSearchQuery: (query: string) => void;
   clearStorageError: () => void;
 }
 
@@ -67,6 +72,7 @@ export function createInitialState(): TodoStoreState {
     categories: [],
     preferences: { theme: 'system', filter: { ...DEFAULT_FILTER } },
     storageError: null,
+    searchQuery: '',
   };
 }
 
@@ -250,8 +256,22 @@ export const useTodoStore = create<TodoStore>()(
           preferences: { ...s.preferences, filter: { ...s.preferences.filter, ...patch } },
         })),
 
+      // 필터 초기화는 검색어도 비운다
       resetFilter: () =>
-        set((s) => ({ preferences: { ...s.preferences, filter: { ...DEFAULT_FILTER } } })),
+        set((s) => ({
+          preferences: { ...s.preferences, filter: { ...DEFAULT_FILTER } },
+          searchQuery: '',
+        })),
+
+      applyView: (view) =>
+        set((s) => ({
+          preferences: {
+            ...s.preferences,
+            filter: { ...DEFAULT_FILTER, ...view, sortBy: s.preferences.filter.sortBy },
+          },
+        })),
+
+      setSearchQuery: (query) => set({ searchQuery: query }),
 
       clearStorageError: () => set({ storageError: null }),
     }),

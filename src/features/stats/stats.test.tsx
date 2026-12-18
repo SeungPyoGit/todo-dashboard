@@ -14,7 +14,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const card = (label: string) => screen.getByRole('group', { name: label });
+const card = (label: string) =>
+  within(screen.getByRole('region', { name: strings.summary.heading })).getByRole('button', {
+    name: label,
+  });
 const chartCard = (title: string) => screen.getByRole('region', { name: title });
 
 describe('요약 카드 (F-09)', () => {

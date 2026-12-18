@@ -1,31 +1,53 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Keyboard, Menu, Monitor, Moon, Plus, Sun } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
-import { CategoryEditor } from '@/features/categories/CategoryEditor';
-import { CategoryList } from '@/features/categories/CategoryList';
+import { FilterBar } from '@/features/filters/FilterBar';
+import { SearchInput } from '@/features/filters/SearchInput';
 import { CategoryProgress } from '@/features/stats/CategoryProgress';
 import { SummaryCards } from '@/features/stats/SummaryCards';
 import { WeeklyChart } from '@/features/stats/WeeklyChart';
 import { TodoForm } from '@/features/todos/TodoForm';
+import { focusRow, TODO_LIST_ID } from '@/features/todos/listFocus';
 import { TodoList } from '@/features/todos/TodoList';
 import { useDeleteWithUndo } from '@/features/todos/useDeleteWithUndo';
 import { strings } from '@/lib/strings';
-import { selectClearStorageError, selectStorageError, selectTheme } from '@/store/selectors';
+import {
+  selectClearStorageError,
+  selectSetTheme,
+  selectStorageError,
+  selectTheme,
+} from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
+import { SidebarContent } from './SidebarContent';
+import { nextTheme, useApplyTheme } from './theme';
+import { useShortcuts } from './useShortcuts';
 
-// 상세 패널(Select·Popover·Calendar 포함)은 처음 열 때 불러와 초기 JS를 줄인다 (PRD: 초기 JS 200KB 이하)
+// 처음 열 때 불러와 초기 JS를 줄인다 (PRD: 초기 JS 200KB 이하)
 const TodoDetailPanel = lazy(() =>
   import('@/features/todos/TodoDetailPanel').then((m) => ({ default: m.TodoDetailPanel })),
 );
+const ShortcutHelp = lazy(() =>
+  import('./ShortcutHelp').then((m) => ({ default: m.ShortcutHelp })),
+);
+const MobileSidebar = lazy(() =>
+  import('./MobileSidebar').then((m) => ({ default: m.MobileSidebar })),
+);
+
+const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
 export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelRequested, setPanelRequested] = useState(false);
+  const [helpOpen, setHelpOpen] = useState<boolean | null>(null); // null = 아직 안 불러옴
+  const [menuOpen, setMenuOpen] = useState<boolean | null>(null);
   const quickAddRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const deleteWithUndo = useDeleteWithUndo();
   const theme = useTodoStore(selectTheme);
+  const setTheme = useTodoStore(selectSetTheme);
+  const resolvedTheme = useApplyTheme(theme);
   useStorageErrorToast();
 
   const focusQuickAdd = () => quickAddRef.current?.focus();
@@ -42,49 +64,73 @@ export function App() {
     [deleteWithUndo],
   );
 
+  useShortcuts({
+    newTodo: focusQuickAdd,
+    search: () => searchRef.current?.focus(),
+    help: () => setHelpOpen(true),
+    enterList: () => focusRow(document.getElementById(TODO_LIST_ID), 0),
+  });
+
+  const ThemeIcon = THEME_ICON[theme];
+
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="flex items-center gap-4 border-b px-4 py-3 md:px-6">
-        <h1 className="text-lg font-semibold">{strings.appTitle}</h1>
-        <div className="text-muted-foreground ml-auto hidden h-9 w-64 items-center gap-2 rounded-md border px-3 text-sm sm:flex">
-          <Search className="size-4" aria-hidden />
-          <span>{strings.header.searchPlaceholder}</span>
-        </div>
-        <Button className="ml-auto sm:ml-0" onClick={focusQuickAdd}>
-          <Plus aria-hidden />
-          {strings.header.newTodo}
-          <kbd className="ml-1 text-xs opacity-70">{strings.header.newTodoShortcut}</kbd>
+      <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:flex-nowrap sm:gap-4 md:px-6">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
+          aria-label={strings.sidebar.openMenu}
+          aria-expanded={menuOpen === true}
+          onClick={() => setMenuOpen(true)}
+        >
+          <Menu />
         </Button>
+        <h1 className="text-lg font-semibold">{strings.appTitle}</h1>
+        <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto">
+          <SearchInput ref={searchRef} />
+        </div>
+        <div className="ml-auto flex items-center gap-1 sm:ml-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={strings.theme.label(strings.theme[theme])}
+            title={strings.theme.label(strings.theme[theme])}
+            data-resolved={resolvedTheme}
+            onClick={() => setTheme(nextTheme(theme))}
+          >
+            <ThemeIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden sm:inline-flex"
+            aria-label={strings.shortcuts.open}
+            title={strings.shortcuts.open}
+            onClick={() => setHelpOpen(true)}
+          >
+            <Keyboard />
+          </Button>
+          <Button onClick={focusQuickAdd}>
+            <Plus aria-hidden />
+            {strings.header.newTodo}
+            <kbd className="ml-1 hidden text-xs opacity-70 sm:inline">
+              {strings.header.newTodoShortcut}
+            </kbd>
+          </Button>
+        </div>
       </header>
 
       <div className="flex flex-1">
         <aside
           aria-label={strings.sidebar.label}
-          className="bg-sidebar hidden w-56 shrink-0 space-y-6 border-r p-4 text-sm md:block"
+          className="bg-sidebar hidden w-56 shrink-0 border-r p-4 md:block"
         >
-          <nav aria-label={strings.sidebar.viewsHeading}>
-            <h2 className="text-muted-foreground mb-2 text-xs font-medium">
-              {strings.sidebar.viewsHeading}
-            </h2>
-            <ul className="space-y-1">
-              {Object.values(strings.sidebar.views).map((label) => (
-                <li key={label} className="rounded-md px-2 py-1.5">
-                  {label}
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <section aria-labelledby="categories-heading" className="space-y-3">
-            <h2 id="categories-heading" className="text-muted-foreground text-xs font-medium">
-              {strings.sidebar.categoriesHeading}
-            </h2>
-            <CategoryList />
-            <CategoryEditor />
-          </section>
+          <SidebarContent idPrefix="desktop" />
         </aside>
 
         <main className="min-w-0 flex-1 space-y-4 p-4 md:p-6">
-          {/* 화면 구성: 요약 카드 4개(F-09) → 차트 2개(F-12) → 필터 → 목록 */}
+          {/* 화면 구성: 요약 카드 4개(F-09) → 차트 2개(F-12) → 필터(F-10) → 목록 */}
           <SummaryCards />
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -92,7 +138,7 @@ export function App() {
             <CategoryProgress />
           </div>
 
-          <section aria-label={strings.filters.label} className="h-12 rounded-lg border" />
+          <FilterBar />
 
           <section
             aria-labelledby="list-heading"
@@ -107,16 +153,18 @@ export function App() {
         </main>
       </div>
 
-      {panelRequested && (
-        <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        {panelRequested && (
           <TodoDetailPanel
             todoId={selectedId}
             onClose={() => setSelectedId(null)}
             onDelete={handleDelete}
           />
-        </Suspense>
-      )}
-      <Toaster theme={theme} position="bottom-center" />
+        )}
+        {helpOpen !== null && <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />}
+        {menuOpen !== null && <MobileSidebar open={menuOpen} onOpenChange={setMenuOpen} />}
+      </Suspense>
+      <Toaster theme={resolvedTheme} position="bottom-center" />
     </div>
   );
 }

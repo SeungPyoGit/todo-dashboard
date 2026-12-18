@@ -23,12 +23,15 @@ export interface Category {
 
 export type StatusFilter = 'all' | 'active' | 'completed';
 export type SortKey = 'dueDate' | 'priority' | 'createdAt';
+/** 마감 조건: 사이드바 보기와 요약 카드 클릭에서 쓴다 */
+export type DueFilter = 'any' | 'today' | 'overdue' | 'upcoming' | 'week';
 
 /** 필터·정렬 상태 (F-10). 새로고침 후에도 유지된다. */
 export interface FilterState {
   status: StatusFilter;
   categoryId: string | null; // null = 전체 카테고리
   priority: Priority | null; // null = 전체 우선순위
+  due: DueFilter;
   sortBy: SortKey;
 }
 
@@ -74,5 +77,7 @@ export const DEFAULT_FILTER: FilterState = {
   status: 'all',
   categoryId: null,
   priority: null,
-  sortBy: 'dueDate',
+  due: 'any',
+  // 빠른 입력으로 추가한 항목(마감일 없음)이 바로 보이도록 최신순이 기본
+  sortBy: 'createdAt',
 };
