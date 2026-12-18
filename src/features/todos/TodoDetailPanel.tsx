@@ -22,7 +22,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { CATEGORY_DOT_CLASS } from '@/lib/categoryColors';
+import { CATEGORY_BG_CLASS } from '@/lib/categoryColors';
 import { formatFullDate, parseLocalDate, toLocalDateString } from '@/lib/date';
 import { strings } from '@/lib/strings';
 import { selectCategories, selectTodoById, selectUpdateTodo } from '@/store/selectors';
@@ -207,7 +207,7 @@ function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) =
               {categories.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   <span
-                    className={`size-2 rounded-full ${CATEGORY_DOT_CLASS[c.color]}`}
+                    className={`size-2 rounded-full ${CATEGORY_BG_CLASS[c.color]}`}
                     aria-hidden
                   />
                   {c.name}

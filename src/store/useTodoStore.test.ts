@@ -299,6 +299,26 @@ describe('로컬 저장 (F-08)', () => {
     expect(store().preferences.filter.status).toBe('active');
   });
 
+  it('예전 색 이름(amber·teal·pink)으로 저장된 카테고리는 새 팔레트로 옮긴다', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        state: {
+          todos: [],
+          categories: [
+            { id: 'a', name: 'A', color: 'amber' },
+            { id: 'b', name: 'B', color: 'teal' },
+            { id: 'c', name: 'C', color: 'blue' },
+          ],
+          preferences: createInitialState().preferences,
+        },
+      }),
+    );
+    await useTodoStore.persist.rehydrate();
+    expect(store().categories.map((c) => c.color)).toEqual(['yellow', 'aqua', 'blue']);
+  });
+
   it('저장된 필터에 없는 필드는 기본값으로 채운다', async () => {
     localStorage.setItem(
       STORAGE_KEY,

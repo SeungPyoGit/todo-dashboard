@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { CATEGORY_DOT_CLASS } from '@/lib/categoryColors';
+import { CATEGORY_BG_CLASS } from '@/lib/categoryColors';
 import { strings } from '@/lib/strings';
 import { selectCategories, selectDeleteCategory } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
@@ -19,7 +19,7 @@ export function CategoryList() {
       {categories.map((c) => (
         <li key={c.id} className="group flex items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2">
           <span
-            className={`size-2.5 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color]}`}
+            className={`size-2.5 shrink-0 rounded-full ${CATEGORY_BG_CLASS[c.color]}`}
             aria-hidden
           />
           <span className="min-w-0 flex-1 truncate">{c.name}</span>

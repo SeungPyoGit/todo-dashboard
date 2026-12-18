@@ -46,16 +46,20 @@ export interface AppState {
   preferences: Preferences;
 }
 
-/** 카테고리 프리셋 8색 */
+/**
+ * 카테고리 프리셋 8색. 순서가 색각 이상 대비 안전장치다:
+ * 이 순서로 인접한 두 색이 색각 이상 시뮬레이션에서도 구분되도록 검증했다 (dataviz 검증기).
+ * 새 카테고리는 이 순서대로 비어 있는 색을 기본값으로 받는다.
+ */
 export const CATEGORY_COLORS = [
-  'red',
-  'orange',
-  'amber',
-  'green',
-  'teal',
   'blue',
+  'orange',
+  'aqua',
+  'yellow',
+  'magenta',
+  'green',
   'violet',
-  'pink',
+  'red',
 ] as const;
 export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 

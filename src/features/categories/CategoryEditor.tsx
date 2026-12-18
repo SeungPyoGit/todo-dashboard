@@ -2,17 +2,19 @@ import { useId, useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CATEGORY_DOT_CLASS } from '@/lib/categoryColors';
+import { CATEGORY_BG_CLASS, nextCategoryColor } from '@/lib/categoryColors';
 import { strings } from '@/lib/strings';
-import { selectAddCategory } from '@/store/selectors';
+import { selectAddCategory, selectCategories } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
 import { CATEGORY_COLORS, type CategoryColor } from '@/types';
 
-/** 카테고리 만들기 (F-07): 이름과 프리셋 8색 중 하나 */
+/** 카테고리 만들기 (F-07): 이름과 프리셋 8색 중 하나. 기본 색은 아직 안 쓴 첫 색. */
 export function CategoryEditor() {
   const addCategory = useTodoStore(selectAddCategory);
+  const categories = useTodoStore(selectCategories);
   const [name, setName] = useState('');
-  const [color, setColor] = useState<CategoryColor>(CATEGORY_COLORS[5]);
+  const [chosenColor, setColor] = useState<CategoryColor | null>(null);
+  const color = chosenColor ?? nextCategoryColor(categories);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
   const groupName = useId();
@@ -25,6 +27,7 @@ export function CategoryEditor() {
       return;
     }
     setName('');
+    setColor(null);
     setError(null);
   };
 
@@ -60,7 +63,7 @@ export function CategoryEditor() {
               className="peer sr-only"
             />
             <span
-              className={`peer-focus-visible:ring-ring/50 block size-4 rounded-full ring-offset-2 ring-offset-sidebar peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:ring-[3px] ${CATEGORY_DOT_CLASS[c]}`}
+              className={`peer-focus-visible:ring-ring/50 block size-4 rounded-full ring-offset-2 ring-offset-sidebar peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:ring-[3px] ${CATEGORY_BG_CLASS[c]}`}
             />
             <span className="sr-only">{strings.categories.colors[c]}</span>
           </label>

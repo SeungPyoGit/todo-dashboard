@@ -5,6 +5,7 @@ import {
   getSummary,
   getWeeklyCompletionRate,
   getWeeklyCompletions,
+  niceScale,
 } from './stats';
 
 // 2026-12-18 금요일, 이번 주는 12-14(월) ~ 12-20(일)
@@ -35,7 +36,33 @@ describe('getSummary (F-09)', () => {
       dueToday: 0,
       overdue: 0,
       weeklyCompletionRate: null,
+      weeklyDue: { total: 0, completed: 0 },
     });
+  });
+
+  it('이번 주 마감 수와 완료 수를 함께 준다', () => {
+    const todos = [
+      makeTodo({ dueDate: '2026-12-15', completed: true }),
+      makeTodo({ dueDate: '2026-12-19' }),
+      makeTodo({ dueDate: '2026-12-25', completed: true }),
+    ];
+    expect(getSummary(todos, NOW)).toMatchObject({
+      weeklyDue: { total: 2, completed: 1 },
+      weeklyCompletionRate: 0.5,
+    });
+  });
+});
+
+describe('niceScale (막대 차트 눈금)', () => {
+  it.each([
+    [0, { max: 1, ticks: [0, 1] }],
+    [3, { max: 3, ticks: [0, 1, 2, 3] }],
+    [4, { max: 4, ticks: [0, 1, 2, 3, 4] }],
+    [5, { max: 8, ticks: [0, 2, 4, 6, 8] }],
+    [9, { max: 20, ticks: [0, 5, 10, 15, 20] }],
+    [37, { max: 40, ticks: [0, 10, 20, 30, 40] }],
+  ])('최댓값 %i → %o', (max, expected) => {
+    expect(niceScale(max)).toEqual(expected);
   });
 });
 

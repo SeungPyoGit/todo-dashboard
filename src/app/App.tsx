@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { CategoryEditor } from '@/features/categories/CategoryEditor';
 import { CategoryList } from '@/features/categories/CategoryList';
+import { CategoryProgress } from '@/features/stats/CategoryProgress';
+import { SummaryCards } from '@/features/stats/SummaryCards';
+import { WeeklyChart } from '@/features/stats/WeeklyChart';
 import { TodoForm } from '@/features/todos/TodoForm';
 import { TodoList } from '@/features/todos/TodoList';
 import { useDeleteWithUndo } from '@/features/todos/useDeleteWithUndo';
@@ -81,30 +84,12 @@ export function App() {
         </aside>
 
         <main className="min-w-0 flex-1 space-y-4 p-4 md:p-6">
-          <section
-            aria-label={strings.summary.heading}
-            className="grid grid-cols-2 gap-4 lg:grid-cols-4"
-          >
-            {[
-              strings.summary.total,
-              strings.summary.dueToday,
-              strings.summary.overdue,
-              strings.summary.weeklyCompletion,
-            ].map((label) => (
-              <div key={label} className="bg-card rounded-lg border p-4">
-                <p className="text-muted-foreground text-sm">{label}</p>
-                <p className="mt-1 text-2xl font-semibold">–</p>
-              </div>
-            ))}
-          </section>
+          {/* 화면 구성: 요약 카드 4개(F-09) → 차트 2개(F-12) → 필터 → 목록 */}
+          <SummaryCards />
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <section className="bg-card h-48 rounded-lg border p-4 lg:col-span-2">
-              <h2 className="text-sm font-medium">{strings.charts.weekly}</h2>
-            </section>
-            <section className="bg-card h-48 rounded-lg border p-4">
-              <h2 className="text-sm font-medium">{strings.charts.categoryProgress}</h2>
-            </section>
+            <WeeklyChart className="lg:col-span-2" />
+            <CategoryProgress />
           </div>
 
           <section aria-label={strings.filters.label} className="h-12 rounded-lg border" />

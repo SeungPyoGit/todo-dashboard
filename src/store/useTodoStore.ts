@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { normalizeCategoryColor } from '@/lib/categoryColors';
 import { isValidLocalDate } from '@/lib/date';
 import { createSafeStorage, STORAGE_KEY } from '@/lib/storage';
 import { strings } from '@/lib/strings';
@@ -276,6 +277,11 @@ export const useTodoStore = create<TodoStore>()(
         return {
           ...current,
           ...saved,
+          // M2까지의 색 이름(amber·teal·pink)을 새 팔레트로 옮긴다
+          categories: (saved.categories ?? current.categories).map((c) => ({
+            ...c,
+            color: normalizeCategoryColor(c.color),
+          })),
           preferences: {
             ...current.preferences,
             ...saved.preferences,

@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { CATEGORY_DOT_CLASS } from '@/lib/categoryColors';
+import { CATEGORY_BG_CLASS } from '@/lib/categoryColors';
 import { strings } from '@/lib/strings';
 import type { Category, Todo } from '@/types';
 import { DueDateLabel } from './DueDateLabel';
@@ -63,7 +63,7 @@ export const TodoItem = memo(function TodoItem({
           {category && (
             <span className="text-muted-foreground inline-flex items-center gap-1.5">
               <span
-                className={`size-2 rounded-full ${CATEGORY_DOT_CLASS[category.color]}`}
+                className={`size-2 rounded-full ${CATEGORY_BG_CLASS[category.color]}`}
                 aria-hidden
               />
               <span className="sr-only">{strings.todo.categoryPrefix} </span>

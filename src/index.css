@@ -5,6 +5,18 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* 카테고리·차트 색 (dataviz 검증 팔레트, 아래 :root / .dark에서 값 지정) */
+  --color-cat-blue: var(--cat-blue);
+  --color-cat-orange: var(--cat-orange);
+  --color-cat-aqua: var(--cat-aqua);
+  --color-cat-yellow: var(--cat-yellow);
+  --color-cat-magenta: var(--cat-magenta);
+  --color-cat-green: var(--cat-green);
+  --color-cat-violet: var(--cat-violet);
+  --color-cat-red: var(--cat-red);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
+  --color-chart-track: var(--chart-track);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -46,6 +58,17 @@
 }
 
 :root {
+  --cat-blue: #257de0;
+  --cat-orange: #f47230;
+  --cat-aqua: #00b894;
+  --cat-yellow: #f2a600;
+  --cat-magenta: #ee7fac;
+  --cat-green: #008a17;
+  --cat-violet: #6a4ce2;
+  --cat-red: #ec4647;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --chart-track: #efefef;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -81,6 +104,17 @@
 }
 
 .dark {
+  --cat-blue: #338ced;
+  --cat-orange: #e76624;
+  --cat-aqua: #00a888;
+  --cat-yellow: #d28e05;
+  --cat-magenta: #e24d8b;
+  --cat-green: #0aac23;
+  --cat-violet: #9887ef;
+  --cat-red: #eb6263;
+  --chart-grid: #303030;
+  --chart-axis: #474747;
+  --chart-track: #383838;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
