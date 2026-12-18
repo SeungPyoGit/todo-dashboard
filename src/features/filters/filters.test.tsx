@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { strings } from '@/lib/strings';
 import { makeCategory, makeTodo } from '@/test/factories';
 import { renderApp, store } from '@/test/renderApp';
-import { DEFAULT_FILTER } from '@/types';
+import { COLUMN_KEYS, DEFAULT_FILTER } from '@/types';
 
 // 2026-12-18 금요일
 beforeEach(() => {
@@ -108,6 +108,7 @@ describe('필터 바 (F-10)', () => {
       preferences: {
         theme: 'system',
         filter: { ...DEFAULT_FILTER, status: 'completed', categoryId: work.id, sortBy: 'priority' },
+        columns: [...COLUMN_KEYS],
       },
     });
     expect(screen.getByText(strings.filters.noResults)).toBeInTheDocument();

@@ -1,8 +1,7 @@
 import { useId, useState } from 'react';
 import { CalendarDays, Trash2, X } from 'lucide-react';
-import { ko } from 'react-day-picker/locale/ko';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -23,16 +22,20 @@ import {
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { CATEGORY_BG_CLASS } from '@/lib/categoryColors';
-import { formatFullDate, parseLocalDate, toLocalDateString } from '@/lib/date';
+import { formatFullDate } from '@/lib/date';
 import { strings } from '@/lib/strings';
 import { getProgress } from '@/lib/progress';
+import { getDateBounds, getTodoDate, type TodoDateField } from '@/lib/todoDates';
+import type { Result } from '@/store/useTodoStore';
 import {
   selectCategories,
   selectSetProgress,
+  selectSetTodoDate,
   selectTodoById,
   selectUpdateTodo,
 } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
+import { TodoCalendar } from './dateCalendar';
 import { LIMITS, PROGRESS_STEPS, type Priority, type Progress, type Todo } from '@/types';
 
 const NO_CATEGORY = '__none__';
@@ -61,14 +64,83 @@ export function TodoDetailPanel({ todoId, onClose, onDelete }: TodoDetailPanelPr
   );
 }
 
+/**
+ * 날짜 칸: 버튼을 누르면 달력이 열린다. 고를 수 없는 날(등록일은 완료일 이후,
+ * 완료일은 등록일 이전·오늘 이후)은 달력에서 흐리게 막는다.
+ */
+function DateField({
+  todo,
+  field,
+  label,
+  onPick,
+  onClear,
+}: {
+  todo: Todo;
+  field: TodoDateField;
+  label: string;
+  onPick: (date: string) => Result<Todo>;
+  onClear?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const value = getTodoDate(todo, field);
+  const bounds = getDateBounds(todo, field);
+
+  return (
+    <div className="space-y-1.5">
+      <Label id={id}>{label}</Label>
+      <div className="flex gap-2">
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              variant="outline"
+              // 이름 = 칸 이름 + 보이는 날짜 (보이는 글자가 이름에 들어가야 한다, WCAG 2.5.3)
+              aria-labelledby={`${id} ${id}-value`}
+              data-field={field}
+              className="min-w-0 flex-1 justify-start font-normal"
+            >
+              <CalendarDays aria-hidden />
+              <span id={`${id}-value`} className="truncate">
+                {value ? formatFullDate(value) : strings.detail.pickDate}
+              </span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="start">
+            <TodoCalendar
+              value={value}
+              min={bounds.min}
+              max={bounds.max}
+              onSelect={(date) => {
+                const result = onPick(date);
+                if (!result.ok) toast.error(result.error);
+                setOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+        {onClear && value && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onClear}
+            aria-label={strings.list.clearDate(label)}
+          >
+            <X />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) => void }) {
   const updateTodo = useTodoStore(selectUpdateTodo);
   const setProgress = useTodoStore(selectSetProgress);
+  const setTodoDate = useTodoStore(selectSetTodoDate);
   const categories = useTodoStore(selectCategories);
   const [titleDraft, setTitleDraft] = useState(todo.title);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
-  const [dateOpen, setDateOpen] = useState(false);
   const ids = {
     title: useId(),
     titleError: useId(),
@@ -77,7 +149,6 @@ function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) =
     progress: useId(),
     priority: useId(),
     category: useId(),
-    due: useId(),
   };
 
   const changeTitle = (value: string) => {
@@ -155,48 +226,26 @@ function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) =
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <Label id={ids.due}>{strings.detail.dueDate}</Label>
-          <div className="flex gap-2">
-            <Popover open={dateOpen} onOpenChange={setDateOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  // 이름 = '마감일' + 보이는 날짜 (보이는 글자가 이름에 들어가야 한다, WCAG 2.5.3)
-                  aria-labelledby={`${ids.due} ${ids.due}-value`}
-                  className="flex-1 justify-start font-normal"
-                >
-                  <CalendarDays aria-hidden />
-                  <span id={`${ids.due}-value`}>
-                    {todo.dueDate ? formatFullDate(todo.dueDate) : strings.detail.pickDate}
-                  </span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  locale={ko}
-                  selected={todo.dueDate ? parseLocalDate(todo.dueDate) : undefined}
-                  defaultMonth={todo.dueDate ? parseLocalDate(todo.dueDate) : undefined}
-                  onSelect={(date) => {
-                    updateTodo(todo.id, { dueDate: date ? toLocalDateString(date) : undefined });
-                    setDateOpen(false);
-                  }}
-                  autoFocus
-                />
-              </PopoverContent>
-            </Popover>
-            {todo.dueDate && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => updateTodo(todo.id, { dueDate: undefined })}
-                aria-label={strings.detail.clearDate}
-              >
-                <X />
-              </Button>
-            )}
-          </div>
+        <DateField
+          todo={todo}
+          field="dueDate"
+          label={strings.detail.dueDate}
+          onPick={(date) => updateTodo(todo.id, { dueDate: date })}
+          onClear={() => updateTodo(todo.id, { dueDate: undefined })}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <DateField
+            todo={todo}
+            field="createdAt"
+            label={strings.detail.createdAt}
+            onPick={(date) => setTodoDate(todo.id, 'createdAt', date)}
+          />
+          <DateField
+            todo={todo}
+            field="completedAt"
+            label={strings.detail.completedAt}
+            onPick={(date) => setTodoDate(todo.id, 'completedAt', date)}
+          />
         </div>
 
         <div className="space-y-1.5">

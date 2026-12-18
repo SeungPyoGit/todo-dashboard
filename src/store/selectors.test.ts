@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeTodo } from '@/test/factories';
-import { DEFAULT_FILTER, type FilterState } from '@/types';
+import { DEFAULT_FILTER, DEFAULT_SORT_DIR, type FilterState } from '@/types';
 import {
   getVisibleTodos,
   isFilterActive,
@@ -11,7 +11,12 @@ import {
 
 // 2026-12-18 금요일, 이번 주 12-14 ~ 12-20
 const NOW = new Date(2026, 11, 18, 9, 0);
-const f = (patch: Partial<FilterState> = {}): FilterState => ({ ...DEFAULT_FILTER, ...patch });
+/** 정렬 기준만 주면 그 기준의 기본 방향을 쓴다 (스토어의 setSort와 같은 규칙) */
+const f = (patch: Partial<FilterState> = {}): FilterState => ({
+  ...DEFAULT_FILTER,
+  ...(patch.sortBy ? { sortDir: DEFAULT_SORT_DIR[patch.sortBy] } : {}),
+  ...patch,
+});
 const titles = (todos: { title: string }[]) => todos.map((t) => t.title);
 
 describe('matchesFilter (F-10)', () => {
@@ -129,6 +134,47 @@ describe('getVisibleTodos 정렬', () => {
       'B',
       'Done',
     ]);
+  });
+
+  it('내림차순으로 뒤집어도 값이 없는 항목(마감일 없음)은 맨 뒤에 남는다', () => {
+    expect(
+      titles(getVisibleTodos(all, f({ sortBy: 'dueDate', sortDir: 'desc' }), '', NOW)),
+    ).toEqual(['A', 'D', 'B', 'C', 'Done']); // B·D는 마감일이 같아 등록일 최신 순(D 먼저)
+  });
+
+  it('내용·카테고리·비고는 가나다순(숫자는 크기순), 카테고리는 이름으로 정렬한다', () => {
+    const items = [
+      makeTodo({ title: '강의 10장', note: '나', categoryId: 'z' }),
+      makeTodo({ title: '강의 2장', note: '가', categoryId: 'y' }),
+      makeTodo({ title: '가계부' }),
+    ];
+    const cats = [
+      { id: 'z', name: '공부', color: 'blue' as const },
+      { id: 'y', name: '업무', color: 'blue' as const },
+    ];
+    const by = (sortBy: FilterState['sortBy']) =>
+      titles(getVisibleTodos(items, f({ sortBy }), '', NOW, cats));
+
+    expect(by('title')).toEqual(['가계부', '강의 2장', '강의 10장']);
+    expect(by('category')).toEqual(['강의 10장', '강의 2장', '가계부']); // 공부 < 업무 < 없음
+    expect(by('note')).toEqual(['강의 2장', '강의 10장', '가계부']);
+  });
+
+  it('진행사항순·완료일순은 완료 항목을 아래로 보내지 않고 정렬 결과를 그대로 쓴다', () => {
+    const items = [
+      makeTodo({ title: '대기' }),
+      makeTodo({ title: '완료', completed: true, completedAt: '2026-12-17T00:00:00Z' }),
+      makeTodo({ title: '진행', startedAt: '2026-12-17T00:00:00Z' }),
+    ];
+    expect(titles(getVisibleTodos(items, f({ sortBy: 'progress' }), '', NOW))).toEqual([
+      '대기',
+      '진행',
+      '완료',
+    ]);
+    expect(
+      titles(getVisibleTodos(items, f({ sortBy: 'progress', sortDir: 'desc' }), '', NOW)),
+    ).toEqual(['완료', '진행', '대기']);
+    expect(titles(getVisibleTodos(items, f({ sortBy: 'completedAt' }), '', NOW))[0]).toBe('완료');
   });
 
   it('필터와 검색을 함께 적용한다', () => {

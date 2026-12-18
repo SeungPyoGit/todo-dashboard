@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { CATEGORY_BG_CLASS } from '@/lib/categoryColors';
 import { formatFullDate, formatShortDate, isoToLocalDate } from '@/lib/date';
 import { getProgress } from '@/lib/progress';
+import type { TodoDateField } from '@/lib/todoDates';
 import { strings } from '@/lib/strings';
 import { PROGRESS_STEPS, type Category, type Progress, type Todo } from '@/types';
 import { COL, ROW_GRID } from './columns';
@@ -16,6 +17,7 @@ interface TodoItemProps {
   now: Date;
   onToggle: (id: string) => void;
   onProgress: (id: string, progress: Progress) => void;
+  onPickDate: (id: string, field: TodoDateField, anchor: HTMLElement) => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }
@@ -43,6 +45,7 @@ export const TodoItem = memo(function TodoItem({
   now,
   onToggle,
   onProgress,
+  onPickDate,
   onOpen,
   onDelete,
 }: TodoItemProps) {
@@ -76,7 +79,8 @@ export const TodoItem = memo(function TodoItem({
         >
           <span
             data-slot="todo-title"
-            className={`block truncate ${todo.completed ? 'text-muted-foreground line-through' : ''}`}
+            // 내용 글자 크기는 화면 폭과 상관없이 14px로 고정한다 (줄 높이도 고정해 행 높이가 흔들리지 않게)
+            className={`block truncate text-sm leading-5 ${todo.completed ? 'text-muted-foreground line-through' : ''}`}
           >
             {todo.title}
           </span>
@@ -100,9 +104,14 @@ export const TodoItem = memo(function TodoItem({
           ))}
         </select>
 
-        <Cell col={COL.dueDate} empty={!todo.dueDate}>
+        <DateButton
+          col={COL.dueDate}
+          label={cols.dueDate}
+          empty={!todo.dueDate}
+          onClick={(el) => onPickDate(todo.id, 'dueDate', el)}
+        >
           <DueDateLabel todo={todo} now={now} />
-        </Cell>
+        </DateButton>
 
         <Cell col={COL.priority} hideOnCard={todo.priority === 'medium'}>
           <span className="text-muted-foreground inline-flex items-center gap-1">
@@ -125,13 +134,22 @@ export const TodoItem = memo(function TodoItem({
           )}
         </Cell>
 
-        <Cell col={COL.createdAt}>
+        <DateButton
+          col={COL.createdAt}
+          label={cols.createdAt}
+          onClick={(el) => onPickDate(todo.id, 'createdAt', el)}
+        >
           <DateValue label={cols.createdAt} value={created} now={now} />
-        </Cell>
+        </DateButton>
 
-        <Cell col={COL.completedAt} empty={!completed}>
+        <DateButton
+          col={COL.completedAt}
+          label={cols.completedAt}
+          empty={!completed}
+          onClick={(el) => onPickDate(todo.id, 'completedAt', el)}
+        >
           {completed && <DateValue label={cols.completedAt} value={completed} now={now} />}
-        </Cell>
+        </DateButton>
 
         <Cell col={COL.note} empty={!todo.note} className="max-xl:basis-full">
           <span className="text-muted-foreground block truncate" title={todo.note}>
@@ -182,6 +200,38 @@ function Cell({
     <span className={`min-w-0 ${hideOnCard ? 'max-xl:hidden' : ''} ${className} ${col}`}>
       {children}
     </span>
+  );
+}
+
+/**
+ * 날짜 칸: 누르면 달력이 열린다(목록에 하나뿐인 달력을 이 버튼 옆에 띄운다).
+ * 값이 없으면 넓은 화면에서는 '–' 버튼(낭독: '완료일 선택'), 카드 형태에서는 숨긴다.
+ */
+function DateButton({
+  col,
+  label,
+  empty = false,
+  onClick,
+  children,
+}: {
+  col: string;
+  label: string;
+  empty?: boolean;
+  onClick: (el: HTMLElement) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      // 빈 칸은 '–'만 보이므로 이름을 따로 준다. 값이 있으면 보이는 글자가 곧 이름이다
+      aria-label={empty ? strings.list.pickDate(label) : undefined}
+      data-slot="todo-date"
+      onClick={(e) => onClick(e.currentTarget)}
+      className={`hover:bg-accent focus-visible:ring-ring/50 relative z-10 -mx-1 min-w-0 justify-self-start rounded-sm px-1 text-left outline-none focus-visible:ring-[3px] ${empty ? 'text-muted-foreground max-xl:hidden' : ''} ${col}`}
+    >
+      {empty ? strings.list.empty : children}
+    </button>
   );
 }
 

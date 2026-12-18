@@ -30,7 +30,37 @@ export interface Category {
 }
 
 export type StatusFilter = 'all' | 'active' | 'completed';
-export type SortKey = 'dueDate' | 'priority' | 'createdAt';
+
+/** 할 일 목록 컬럼. 이 순서가 기본 배치다 (사용자가 바꾼 순서는 preferences.columns에 저장) */
+export const COLUMN_KEYS = [
+  'createdAt',
+  'completedAt',
+  'title',
+  'progress',
+  'dueDate',
+  'priority',
+  'category',
+  'note',
+] as const;
+export type ColumnKey = (typeof COLUMN_KEYS)[number];
+
+/** 모든 컬럼으로 정렬할 수 있다 */
+export type SortKey = ColumnKey;
+export type SortDir = 'asc' | 'desc';
+/**
+ * 정렬 기준을 처음 고를 때의 방향. 등록일·완료일은 최신 먼저, 나머지는 오름차순.
+ * 오름차순: 날짜는 빠른 날부터, 글자는 가나다순, 진행사항은 대기→완료, 우선순위는 높음→낮음.
+ */
+export const DEFAULT_SORT_DIR: Record<SortKey, SortDir> = {
+  createdAt: 'desc',
+  completedAt: 'desc',
+  title: 'asc',
+  progress: 'asc',
+  dueDate: 'asc',
+  priority: 'asc',
+  category: 'asc',
+  note: 'asc',
+};
 /** 마감 조건: 사이드바 보기와 요약 카드 클릭에서 쓴다 */
 export type DueFilter = 'any' | 'today' | 'overdue' | 'upcoming' | 'week';
 
@@ -41,6 +71,7 @@ export interface FilterState {
   priority: Priority | null; // null = 전체 우선순위
   due: DueFilter;
   sortBy: SortKey;
+  sortDir: SortDir;
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -48,6 +79,8 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export interface Preferences {
   theme: ThemePreference;
   filter: FilterState;
+  /** 목록 컬럼 순서 (넓은 화면의 표 배치) */
+  columns: ColumnKey[];
 }
 
 export interface AppState {
@@ -88,4 +121,14 @@ export const DEFAULT_FILTER: FilterState = {
   due: 'any',
   // 빠른 입력으로 추가한 항목(마감일 없음)이 바로 보이도록 최신순이 기본
   sortBy: 'createdAt',
+  sortDir: 'desc',
 };
+
+/** 저장된 컬럼 순서를 검증한다: 모르는 값·중복은 버리고, 빠진 컬럼은 뒤에 붙인다 */
+export function normalizeColumns(saved: unknown): ColumnKey[] {
+  const known = new Set<string>(COLUMN_KEYS);
+  const kept = Array.isArray(saved)
+    ? saved.filter((k, i): k is ColumnKey => known.has(k) && saved.indexOf(k) === i)
+    : [];
+  return [...kept, ...COLUMN_KEYS.filter((k) => !kept.includes(k))];
+}

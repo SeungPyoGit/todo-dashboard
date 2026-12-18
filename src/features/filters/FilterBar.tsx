@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from 'cn';
 import { strings } from '@/lib/strings';
@@ -12,14 +12,20 @@ import {
   selectResetFilter,
   selectSearchQuery,
   selectSetFilter,
+  selectSetSort,
   selectTodos,
 } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
-import type { Priority, SortKey, StatusFilter } from '@/types';
+import {
+  COLUMN_KEYS,
+  DEFAULT_SORT_DIR,
+  type Priority,
+  type SortKey,
+  type StatusFilter,
+} from '@/types';
 
 const STATUSES: StatusFilter[] = ['all', 'active', 'completed'];
 const PRIORITIES: Priority[] = ['high', 'medium', 'low'];
-const SORTS: SortKey[] = ['dueDate', 'priority', 'createdAt'];
 const ALL = '';
 
 /** 필터·정렬 바 (F-10). 바뀐 값은 스토어에 저장돼 새로고침 후에도 남는다. */
@@ -29,6 +35,7 @@ export function FilterBar() {
   const todos = useTodoStore(selectTodos);
   const query = useTodoStore(selectSearchQuery);
   const setFilter = useTodoStore(selectSetFilter);
+  const setSort = useTodoStore(selectSetSort);
   const resetFilter = useTodoStore(selectResetFilter);
 
   // 개수만 필요하므로 정렬 없이 센다
@@ -113,14 +120,25 @@ export function FilterBar() {
         <NativeSelect
           label={strings.filters.sort}
           value={filter.sortBy}
-          onChange={(v) => setFilter({ sortBy: v as SortKey })}
+          onChange={(v) => setSort(v as SortKey, DEFAULT_SORT_DIR[v as SortKey])}
         >
-          {SORTS.map((s) => (
+          {COLUMN_KEYS.map((s) => (
             <option key={s} value={s}>
               {strings.filters.sortBy[s]}
             </option>
           ))}
         </NativeSelect>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={() => setSort(filter.sortBy, filter.sortDir === 'asc' ? 'desc' : 'asc')}
+          aria-label={strings.filters.toggleSortDir(strings.filters.sortDir[filter.sortDir])}
+          title={strings.filters.sortDir[filter.sortDir]}
+          data-slot="sort-dir"
+          data-dir={filter.sortDir}
+        >
+          {filter.sortDir === 'asc' ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
+        </Button>
       </div>
     </section>
   );

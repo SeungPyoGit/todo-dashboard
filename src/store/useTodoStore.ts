@@ -5,18 +5,25 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { normalizeCategoryColor } from '@/lib/categoryColors';
-import { isValidLocalDate } from '@/lib/date';
+import { isValidLocalDate, localDateToIso } from '@/lib/date';
 import { withProgress } from '@/lib/progress';
 import { createSafeStorage, STORAGE_KEY } from '@/lib/storage';
 import { strings } from '@/lib/strings';
+import { getDateBounds, isWithinBounds } from '@/lib/todoDates';
 import {
   CATEGORY_COLORS,
+  COLUMN_KEYS,
   DEFAULT_FILTER,
+  DEFAULT_SORT_DIR,
   LIMITS,
+  normalizeColumns,
   type AppState,
   type Category,
   type CategoryColor,
+  type ColumnKey,
   type FilterState,
+  type SortDir,
+  type SortKey,
   type Priority,
   type Progress,
   type ThemePreference,
@@ -52,6 +59,11 @@ export interface TodoStoreActions {
   toggleTodo: (id: string) => void;
   /** 진행사항 3단계 변경 (대기·진행 중·완료) */
   setProgress: (id: string, progress: Progress) => void;
+  /**
+   * 등록일·완료일을 달력으로 고친다 (로컬 'YYYY-MM-DD'). 시각은 원래 값을 유지한다.
+   * 완료하지 않은 할 일에 완료일을 고르면 그 날짜로 완료 처리한다.
+   */
+  setTodoDate: (id: string, field: 'createdAt' | 'completedAt', date: string) => Result<Todo>;
   deleteTodo: (id: string) => DeletedTodo | null;
   restoreTodo: (deleted: DeletedTodo) => void;
   addCategory: (name: string, color: CategoryColor) => Result<Category>;
@@ -61,7 +73,15 @@ export interface TodoStoreActions {
   setFilter: (patch: Partial<FilterState>) => void;
   resetFilter: () => void;
   /** 보기 프리셋 적용: 정렬은 유지하고 나머지 조건은 기본값 위에 덮어쓴다 */
-  applyView: (view: Partial<Omit<FilterState, 'sortBy'>>) => void;
+  applyView: (view: Partial<Omit<FilterState, 'sortBy' | 'sortDir'>>) => void;
+  /**
+   * 정렬 기준 변경. 방향을 주지 않으면: 같은 기준이면 방향을 뒤집고(머리글을 다시 누름),
+   * 다른 기준이면 그 기준의 기본 방향으로 시작한다.
+   */
+  setSort: (sortBy: SortKey, sortDir?: SortDir) => void;
+  /** 컬럼을 to 위치(0부터)로 옮긴다 */
+  moveColumn: (key: ColumnKey, to: number) => void;
+  resetColumns: () => void;
   setSearchQuery: (query: string) => void;
   clearStorageError: () => void;
 }
@@ -74,7 +94,7 @@ export function createInitialState(): TodoStoreState {
   return {
     todos: [],
     categories: [],
-    preferences: { theme: 'system', filter: { ...DEFAULT_FILTER } },
+    preferences: { theme: 'system', filter: { ...DEFAULT_FILTER }, columns: [...COLUMN_KEYS] },
     storageError: null,
     searchQuery: '',
   };
@@ -139,6 +159,17 @@ function applyPatch(todo: Todo, patch: TodoPatch, now: string): Todo {
 
 const nowIso = () => new Date().toISOString();
 
+/**
+ * 저장된 필터를 현재 형식으로. 정렬 방향(sortDir)이 없던 예전 데이터는
+ * 그 정렬 기준의 기본 방향을 써서 예전과 같은 순서를 유지한다.
+ */
+function mergeFilter(current: FilterState, saved: Partial<FilterState> | undefined): FilterState {
+  const merged = { ...current, ...saved };
+  if (!(merged.sortBy in DEFAULT_SORT_DIR)) merged.sortBy = DEFAULT_FILTER.sortBy;
+  if (!saved?.sortDir) merged.sortDir = DEFAULT_SORT_DIR[merged.sortBy];
+  return merged;
+}
+
 // ---------- 스토어 ----------
 
 export const useTodoStore = create<TodoStore>()(
@@ -195,6 +226,26 @@ export const useTodoStore = create<TodoStore>()(
         set((s) => ({
           todos: s.todos.map((t) => (t.id === id ? withProgress(t, progress, now) : t)),
         }));
+      },
+
+      setTodoDate: (id, field, date) => {
+        const current = get().todos.find((t) => t.id === id);
+        if (!current) return fail(strings.errors.todoNotFound);
+        if (!isValidLocalDate(date)) return fail(strings.errors.invalidDate);
+        if (!isWithinBounds(date, getDateBounds(current, field))) {
+          return fail(strings.errors.dateOutOfRange);
+        }
+        const now = nowIso();
+        const updated: Todo =
+          field === 'createdAt'
+            ? { ...current, createdAt: localDateToIso(date, current.createdAt), updatedAt: now }
+            : {
+                ...withProgress(current, 'done', now),
+                completedAt: localDateToIso(date, current.completedAt ?? now),
+                updatedAt: now,
+              };
+        set((s) => ({ todos: s.todos.map((t) => (t.id === id ? updated : t)) }));
+        return { ok: true, value: updated };
       },
 
       deleteTodo: (id) => {
@@ -279,9 +330,38 @@ export const useTodoStore = create<TodoStore>()(
         set((s) => ({
           preferences: {
             ...s.preferences,
-            filter: { ...DEFAULT_FILTER, ...view, sortBy: s.preferences.filter.sortBy },
+            filter: {
+              ...DEFAULT_FILTER,
+              ...view,
+              sortBy: s.preferences.filter.sortBy,
+              sortDir: s.preferences.filter.sortDir,
+            },
           },
         })),
+
+      setSort: (sortBy, sortDir) =>
+        set((s) => {
+          const f = s.preferences.filter;
+          const dir =
+            sortDir ??
+            (f.sortBy === sortBy
+              ? f.sortDir === 'asc'
+                ? 'desc'
+                : 'asc'
+              : DEFAULT_SORT_DIR[sortBy]);
+          return { preferences: { ...s.preferences, filter: { ...f, sortBy, sortDir: dir } } };
+        }),
+
+      moveColumn: (key, to) =>
+        set((s) => {
+          const rest = s.preferences.columns.filter((k) => k !== key);
+          const at = Math.min(Math.max(to, 0), rest.length);
+          const columns = [...rest.slice(0, at), key, ...rest.slice(at)];
+          return { preferences: { ...s.preferences, columns } };
+        }),
+
+      resetColumns: () =>
+        set((s) => ({ preferences: { ...s.preferences, columns: [...COLUMN_KEYS] } })),
 
       setSearchQuery: (query) => set({ searchQuery: query }),
 
@@ -317,7 +397,8 @@ export const useTodoStore = create<TodoStore>()(
           preferences: {
             ...current.preferences,
             ...saved.preferences,
-            filter: { ...current.preferences.filter, ...saved.preferences?.filter },
+            filter: mergeFilter(current.preferences.filter, saved.preferences?.filter),
+            columns: normalizeColumns(saved.preferences?.columns),
           },
         };
       },

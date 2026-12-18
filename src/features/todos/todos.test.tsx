@@ -139,6 +139,92 @@ describe('목록 컬럼과 진행사항', () => {
   });
 });
 
+describe('날짜 칸 달력', () => {
+  it('등록일 칸을 누르면 달력이 열리고, 고른 날짜로 바뀐다. 오늘 이후는 고를 수 없다', async () => {
+    const { user } = renderApp({
+      todos: [makeTodo({ title: 'A', createdAt: new Date(2026, 11, 16, 9).toISOString() })],
+    });
+    await user.click(
+      // jsdom은 인라인 요소 사이 공백을 이름에서 빼므로(브라우저는 '등록일 12월 16일') 공백을 선택으로 둔다
+      within(rowOf('A')).getByRole('button', {
+        name: new RegExp(`^${strings.list.columns.createdAt}\\s?12월 16일$`),
+      }),
+    );
+    const picker = await screen.findByRole('dialog', {
+      name: strings.list.pickerLabel(strings.list.columns.createdAt, 'A'),
+    });
+    // 오늘(18일) 이후는 비활성
+    expect(within(picker).getByRole('button', { name: /12월 19,/ })).toBeDisabled();
+
+    await user.click(within(picker).getByRole('button', { name: /12월 10,/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(store().todos[0]?.createdAt).toBe(new Date(2026, 11, 10, 9).toISOString());
+    expect(rowOf('A')).toHaveTextContent(`${strings.list.columns.createdAt} 12월 10일`);
+  });
+
+  it('빈 완료일 칸에서 날짜를 고르면 그 날짜로 완료된다', async () => {
+    const { user } = renderApp({
+      todos: [makeTodo({ title: 'A', createdAt: new Date(2026, 11, 1, 9).toISOString() })],
+    });
+    await user.click(
+      screen.getByRole('button', { name: strings.list.pickDate(strings.list.columns.completedAt) }),
+    );
+    const picker = await screen.findByRole('dialog');
+    await user.click(within(picker).getByRole('button', { name: /12월 15,/ }));
+    expect(store().todos[0]).toMatchObject({ completed: true });
+    expect(store().todos[0]?.completedAt).toBe(new Date(2026, 11, 15, 9).toISOString());
+  });
+});
+
+describe('컬럼 머리글 정렬·순서', () => {
+  const sortButton = (label: string) => {
+    const button = screen
+      .getAllByRole('button')
+      .find(
+        (b) => b.getAttribute('data-slot') === 'column-sort' && b.textContent?.startsWith(label),
+      );
+    if (!button) throw new Error(`'${label}' 머리글이 없다`);
+    return button;
+  };
+
+  it('머리글을 누르면 그 컬럼으로 정렬하고, 다시 누르면 방향이 바뀐다', async () => {
+    const { user } = renderApp({
+      todos: [
+        makeTodo({ title: '나', createdAt: '2026-12-02T00:00:00Z' }),
+        makeTodo({ title: '가', createdAt: '2026-12-01T00:00:00Z' }),
+        makeTodo({ title: '다', createdAt: '2026-12-03T00:00:00Z' }),
+      ],
+    });
+    expect(itemTitles()).toEqual(['다', '나', '가']); // 기본: 등록일 최신 순
+
+    await user.click(sortButton(strings.list.columns.title));
+    expect(itemTitles()).toEqual(['가', '나', '다']);
+    expect(sortButton(strings.list.columns.title)).toHaveTextContent(
+      strings.list.sortedState(strings.filters.sortDir.asc),
+    );
+
+    await user.click(sortButton(strings.list.columns.title));
+    expect(itemTitles()).toEqual(['다', '나', '가']);
+    expect(store().preferences.filter).toMatchObject({ sortBy: 'title', sortDir: 'desc' });
+  });
+
+  it('컬럼 순서 설정 창에서 화살표로 컬럼을 옮긴다', async () => {
+    const { user } = renderApp({ todos: [makeTodo({ title: 'A' })] });
+    await user.click(screen.getByRole('button', { name: strings.list.columnSettings }));
+    const dialog = await screen.findByRole('dialog', { name: strings.list.columnSettings });
+
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: strings.list.moveLeft(strings.list.columns.note),
+      }),
+    );
+    expect(store().preferences.columns.slice(-2)).toEqual(['note', 'category']);
+
+    await user.click(within(dialog).getByRole('button', { name: strings.list.resetColumns }));
+    expect(store().preferences.columns.at(-1)).toBe('note');
+  });
+});
+
 describe('삭제와 실행 취소 (F-04)', () => {
   it('삭제하면 토스트가 뜨고, 실행 취소를 누르면 원래 위치로 복구된다', async () => {
     const todos = [makeTodo({ title: 'A' }), makeTodo({ title: 'B' }), makeTodo({ title: 'C' })];
@@ -223,7 +309,7 @@ describe('상세 패널 (F-02)', () => {
       }),
     );
     const calendar = await screen.findByRole('grid');
-    await user.click(within(calendar).getByRole('button', { name: /12월 24일/ }));
+    await user.click(within(calendar).getByRole('button', { name: /12월 24,/ }));
 
     expect(store().todos[0]?.dueDate).toBe('2026-12-24');
     expect(

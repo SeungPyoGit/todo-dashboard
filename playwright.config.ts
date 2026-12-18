@@ -15,6 +15,8 @@ const allBrowsers = !!process.env.CI || !!process.env.E2E_ALL_BROWSERS;
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  // 사내 PC는 동시 실행이 많으면 개발 서버 응답이 느려져 시간 초과가 난다
+  workers: process.env.CI ? undefined : 3,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   // CI에서는 실패 원인을 내려받아 볼 수 있게 HTML 보고서도 만든다

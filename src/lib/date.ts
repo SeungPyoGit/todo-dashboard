@@ -51,6 +51,24 @@ export function isoToLocalDate(iso: string): string {
   return toLocalDateString(new Date(iso));
 }
 
+/**
+ * 로컬 날짜 → ISO 시각. 날짜만 바꾸고 시각은 keepTimeOf(ISO)의 로컬 시각을 그대로 쓴다.
+ * keepTimeOf가 없으면 정오로 둔다(시간대가 바뀌어도 날짜가 밀리지 않도록).
+ */
+export function localDateToIso(value: string, keepTimeOf?: string): string {
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  const t = keepTimeOf ? new Date(keepTimeOf) : null;
+  return new Date(
+    y,
+    m - 1,
+    d,
+    t ? t.getHours() : 12,
+    t ? t.getMinutes() : 0,
+    t ? t.getSeconds() : 0,
+    t ? t.getMilliseconds() : 0,
+  ).toISOString();
+}
+
 /** 이번 주(월요일 시작) 월요일과 일요일 */
 export function weekRange(now: Date = new Date()): { start: string; end: string } {
   const today = todayString(now);

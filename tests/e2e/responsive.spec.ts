@@ -97,8 +97,8 @@ test.describe('반응형', () => {
     expect(Math.round(l.weekly.y)).toBe(Math.round(l.progress.y));
     expect(l.weekly.width / l.progress.width).toBeGreaterThan(1.8); // 2:1 배치
 
-    // 할 일 목록: 컬럼 머리글이 보이고, 모든 줄의 진행사항 칸이 머리글과 같은 x에서 시작한다
-    const header = page.getByText('진행사항', { exact: true });
+    // 할 일 목록: 컬럼 머리글이 보이고, 모든 줄의 진행사항 칸이 머리글 칸과 같은 x에서 시작한다
+    const header = page.locator('[data-column="progress"]');
     await expect(header).toBeVisible();
     const headerX = Math.round((await box(header)).x);
     const selects = page.locator('[data-slot="todo-progress"]');

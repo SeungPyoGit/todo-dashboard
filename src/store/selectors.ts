@@ -3,7 +3,18 @@
  * 배열을 새로 만드는 파생 값(필터 결과, 통계)은 useShallow나 useMemo와 함께 쓴다.
  */
 import { isInRange, isOverdue, todayString, weekRange } from '@/lib/date';
-import { DEFAULT_FILTER, type FilterState, type Priority, type SortKey, type Todo } from '@/types';
+import { getProgress } from '@/lib/progress';
+import {
+  DEFAULT_FILTER,
+  DEFAULT_SORT_DIR,
+  type Category,
+  type FilterState,
+  type Priority,
+  type Progress,
+  type SortDir,
+  type SortKey,
+  type Todo,
+} from '@/types';
 import type { TodoStore } from './useTodoStore';
 
 export const selectTodos = (s: TodoStore) => s.todos;
@@ -12,6 +23,7 @@ export const selectFilter = (s: TodoStore) => s.preferences.filter;
 export const selectTheme = (s: TodoStore) => s.preferences.theme;
 export const selectStorageError = (s: TodoStore) => s.storageError;
 export const selectSearchQuery = (s: TodoStore) => s.searchQuery;
+export const selectColumns = (s: TodoStore) => s.preferences.columns;
 
 export const selectTodoById = (id: string | null) => (s: TodoStore) =>
   id === null ? undefined : s.todos.find((t) => t.id === id);
@@ -23,6 +35,10 @@ export const selectAddTodo = (s: TodoStore) => s.addTodo;
 export const selectUpdateTodo = (s: TodoStore) => s.updateTodo;
 export const selectToggleTodo = (s: TodoStore) => s.toggleTodo;
 export const selectSetProgress = (s: TodoStore) => s.setProgress;
+export const selectSetTodoDate = (s: TodoStore) => s.setTodoDate;
+export const selectSetSort = (s: TodoStore) => s.setSort;
+export const selectMoveColumn = (s: TodoStore) => s.moveColumn;
+export const selectResetColumns = (s: TodoStore) => s.resetColumns;
 export const selectDeleteTodo = (s: TodoStore) => s.deleteTodo;
 export const selectRestoreTodo = (s: TodoStore) => s.restoreTodo;
 export const selectAddCategory = (s: TodoStore) => s.addCategory;
@@ -57,7 +73,7 @@ export function orderForDisplay(todos: readonly Todo[]): Todo[] {
 
 // ---------- 필터·정렬·검색 (F-10, F-11) ----------
 
-export type ViewFilter = Partial<Omit<FilterState, 'sortBy'>>;
+export type ViewFilter = Partial<Omit<FilterState, 'sortBy' | 'sortDir'>>;
 
 /** 상태·카테고리·우선순위·마감 조건을 모두 만족하는지 */
 export function matchesFilter(todo: Todo, filter: FilterState, now: Date = new Date()): boolean {
@@ -93,8 +109,12 @@ export function matchesQuery(todo: Todo, query: string): boolean {
 }
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+const PROGRESS_RANK: Record<Progress, number> = { todo: 0, doing: 1, done: 2 };
 // ISO 날짜·시각 문자열은 사전순 = 시간순이라 localeCompare(로캘 처리, 느림) 대신 단순 비교를 쓴다
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+// 글자 컬럼(내용·카테고리·비고)은 가나다순, 숫자는 크기순('2장' < '10장')
+const collator = new Intl.Collator('ko-KR', { numeric: true });
+const TEXT_KEYS: ReadonlySet<SortKey> = new Set(['title', 'category', 'note']);
 const newestFirst = (a: Todo, b: Todo) => cmp(b.createdAt, a.createdAt);
 const dueAsc = (a: Todo, b: Todo) => {
   if (a.dueDate === b.dueDate) return 0;
@@ -103,18 +123,61 @@ const dueAsc = (a: Todo, b: Todo) => {
   return cmp(a.dueDate, b.dueDate);
 };
 
-/** 정렬 기준: 마감일(빠른 순, 없음은 뒤) · 우선순위(높음 먼저) · 생성일(최신 먼저) */
-export function compareTodos(sortBy: SortKey): (a: Todo, b: Todo) => number {
-  switch (sortBy) {
-    case 'dueDate':
-      return (a, b) => dueAsc(a, b) || newestFirst(a, b);
-    case 'priority':
-      return (a, b) =>
-        PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || dueAsc(a, b) || newestFirst(a, b);
+type CategoryName = (id: string) => string | undefined;
+
+function sortValue(t: Todo, key: SortKey, categoryName: CategoryName): string | number | undefined {
+  switch (key) {
     case 'createdAt':
-      return newestFirst;
+      return t.createdAt;
+    case 'completedAt':
+      return t.completedAt;
+    case 'title':
+      return t.title;
+    case 'progress':
+      return PROGRESS_RANK[getProgress(t)];
+    case 'dueDate':
+      return t.dueDate;
+    case 'priority':
+      return PRIORITY_RANK[t.priority];
+    case 'category':
+      return t.categoryId ? categoryName(t.categoryId) : undefined;
+    case 'note':
+      return t.note || undefined;
   }
 }
+
+/**
+ * 컬럼 정렬. 값이 없는 항목(마감일 없음 등)은 방향과 상관없이 맨 뒤로 보낸다.
+ * 같은 값끼리는 우선순위 정렬이면 마감일 빠른 순, 그 밖에는 등록일 최신 순.
+ */
+export function compareTodos(
+  sortBy: SortKey,
+  sortDir: SortDir = DEFAULT_SORT_DIR[sortBy],
+  categoryName: CategoryName = () => undefined,
+): (a: Todo, b: Todo) => number {
+  const sign = sortDir === 'asc' ? 1 : -1;
+  const text = TEXT_KEYS.has(sortBy);
+  return (a, b) => {
+    const va = sortValue(a, sortBy, categoryName);
+    const vb = sortValue(b, sortBy, categoryName);
+    let c = 0;
+    if (va !== vb) {
+      if (va === undefined) return 1;
+      if (vb === undefined) return -1;
+      c =
+        sign *
+        (text
+          ? collator.compare(String(va), String(vb))
+          : typeof va === 'number' && typeof vb === 'number'
+            ? va - vb
+            : cmp(String(va), String(vb)));
+    }
+    return c || (sortBy === 'priority' ? dueAsc(a, b) : 0) || newestFirst(a, b);
+  };
+}
+
+/** 진행사항·완료일 정렬은 완료 여부가 곧 정렬 기준이라 '완료 항목은 아래로'를 적용하지 않는다 */
+const KEEP_SORTED_ORDER: ReadonlySet<SortKey> = new Set(['progress', 'completedAt']);
 
 /** 화면에 보일 목록: 필터 → 검색 → 정렬 → 완료 항목은 아래로 */
 export function getVisibleTodos(
@@ -122,9 +185,12 @@ export function getVisibleTodos(
   filter: FilterState,
   query: string,
   now: Date = new Date(),
+  categories: readonly Category[] = [],
 ): Todo[] {
+  const names = new Map(categories.map((c) => [c.id, c.name]));
   const visible = todos.filter((t) => matchesFilter(t, filter, now) && matchesQuery(t, query));
-  return orderForDisplay(visible.sort(compareTodos(filter.sortBy)));
+  const sorted = visible.sort(compareTodos(filter.sortBy, filter.sortDir, (id) => names.get(id)));
+  return KEEP_SORTED_ORDER.has(filter.sortBy) ? sorted : orderForDisplay(sorted);
 }
 
 /** 정렬 말고 조건이 하나라도 걸려 있는지 */

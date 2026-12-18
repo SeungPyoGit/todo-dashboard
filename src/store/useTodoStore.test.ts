@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEY } from '@/lib/storage';
 import { strings } from '@/lib/strings';
-import { CATEGORY_COLORS, DEFAULT_FILTER, type Todo } from '@/types';
+import { CATEGORY_COLORS, COLUMN_KEYS, DEFAULT_FILTER, normalizeColumns, type Todo } from '@/types';
 import {
   createInitialState,
   migrate,
@@ -287,9 +287,102 @@ describe('환경 설정', () => {
     expect(store().preferences).toEqual({
       theme: 'dark',
       filter: { ...DEFAULT_FILTER, status: 'completed', priority: 'high' },
+      columns: [...COLUMN_KEYS],
     });
     store().resetFilter();
     expect(store().preferences.filter).toEqual(DEFAULT_FILTER);
+  });
+});
+
+describe('정렬 (컬럼별)', () => {
+  const sort = () => {
+    const { sortBy, sortDir } = store().preferences.filter;
+    return [sortBy, sortDir];
+  };
+
+  it('새 기준은 기본 방향으로 시작하고, 같은 기준을 다시 고르면 방향이 바뀐다', () => {
+    store().setSort('dueDate');
+    expect(sort()).toEqual(['dueDate', 'asc']);
+    store().setSort('dueDate');
+    expect(sort()).toEqual(['dueDate', 'desc']);
+    store().setSort('completedAt');
+    expect(sort()).toEqual(['completedAt', 'desc']);
+    store().setSort('title', 'desc');
+    expect(sort()).toEqual(['title', 'desc']);
+  });
+
+  it('보기 프리셋을 적용해도 정렬 방향은 유지된다', () => {
+    store().setSort('priority', 'desc');
+    store().applyView({ due: 'today' });
+    expect(sort()).toEqual(['priority', 'desc']);
+  });
+});
+
+describe('컬럼 순서', () => {
+  it('컬럼을 원하는 위치로 옮기고, 기본 순서로 되돌린다', () => {
+    store().moveColumn('note', 0);
+    expect(store().preferences.columns[0]).toBe('note');
+    store().moveColumn('note', 99); // 범위를 넘으면 맨 끝
+    expect(store().preferences.columns.at(-1)).toBe('note');
+    store().moveColumn('title', 1);
+    expect(store().preferences.columns.slice(0, 3)).toEqual(['createdAt', 'title', 'completedAt']);
+    expect(new Set(store().preferences.columns).size).toBe(COLUMN_KEYS.length);
+    store().resetColumns();
+    expect(store().preferences.columns).toEqual([...COLUMN_KEYS]);
+  });
+
+  it('저장된 순서를 검증한다: 모르는 값·중복은 버리고 빠진 컬럼은 뒤에 붙인다', () => {
+    expect(normalizeColumns(['note', 'bogus', 'note', 'title'])).toEqual([
+      'note',
+      'title',
+      'createdAt',
+      'completedAt',
+      'progress',
+      'dueDate',
+      'priority',
+      'category',
+    ]);
+    expect(normalizeColumns(undefined)).toEqual([...COLUMN_KEYS]);
+  });
+});
+
+describe('setTodoDate (등록일·완료일)', () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 11, 18, 9, 30));
+  });
+
+  it('등록일은 날짜만 바꾸고 시각은 유지한다', () => {
+    const todo = addOk('a');
+    const result = store().setTodoDate(todo.id, 'createdAt', '2026-12-01');
+    expect(result.ok).toBe(true);
+    expect(store().todos[0]?.createdAt).toBe(new Date(2026, 11, 1, 9, 30).toISOString());
+  });
+
+  it('완료하지 않은 할 일에 완료일을 고르면 그 날짜로 완료한다', () => {
+    const todo = addOk('a');
+    store().setTodoDate(todo.id, 'createdAt', '2026-12-01');
+    expect(store().setTodoDate(todo.id, 'completedAt', '2026-12-05').ok).toBe(true);
+    expect(store().todos[0]).toMatchObject({
+      completed: true,
+      completedAt: new Date(2026, 11, 5, 9, 30).toISOString(),
+    });
+  });
+
+  it('미래, 등록일보다 이른 완료일, 완료일보다 늦은 등록일은 거부한다', () => {
+    const todo = addOk('a');
+    store().setTodoDate(todo.id, 'createdAt', '2026-12-10');
+    store().setTodoDate(todo.id, 'completedAt', '2026-12-12');
+    const reject = (field: 'createdAt' | 'completedAt', date: string) =>
+      store().setTodoDate(todo.id, field, date);
+
+    expect(reject('createdAt', '2026-12-19')).toEqual({
+      ok: false,
+      error: strings.errors.dateOutOfRange,
+    });
+    expect(reject('completedAt', '2026-12-19').ok).toBe(false);
+    expect(reject('completedAt', '2026-12-09').ok).toBe(false);
+    expect(reject('createdAt', '2026-12-13').ok).toBe(false);
+    expect(reject('createdAt', '2026-02-30').ok).toBe(false);
   });
 });
 
@@ -358,7 +451,27 @@ describe('로컬 저장 (F-08)', () => {
     expect(store().preferences).toEqual({
       theme: 'dark',
       filter: { ...DEFAULT_FILTER, status: 'completed' },
+      columns: [...COLUMN_KEYS],
     });
+  });
+
+  it('정렬 방향이 없던 예전 저장값은 그 기준의 기본 방향을 쓴다 (마감일순 = 빠른 날 먼저)', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        state: {
+          todos: [],
+          categories: [],
+          preferences: {
+            theme: 'dark',
+            filter: { ...DEFAULT_FILTER, sortBy: 'dueDate', sortDir: undefined },
+          },
+        },
+      }),
+    );
+    await useTodoStore.persist.rehydrate();
+    expect(store().preferences.filter).toMatchObject({ sortBy: 'dueDate', sortDir: 'asc' });
   });
 
   it('저장에 실패해도 메모리 상태는 유지하고 오류를 알린다', () => {
@@ -394,7 +507,7 @@ describe('migrate', () => {
     expect(migrate({ foo: 1 }, 0)).toEqual({
       todos: [],
       categories: [],
-      preferences: { theme: 'system', filter: DEFAULT_FILTER },
+      preferences: { theme: 'system', filter: DEFAULT_FILTER, columns: [...COLUMN_KEYS] },
     });
   });
 });

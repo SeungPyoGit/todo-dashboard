@@ -1,10 +1,12 @@
-import { useMemo, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { parseLocalDate, todayString } from '@/lib/date';
 import { strings } from '@/lib/strings';
+import type { TodoDateField } from '@/lib/todoDates';
 import {
   getVisibleTodos,
   selectCategories,
+  selectColumns,
   selectFilter,
   selectResetFilter,
   selectSearchQuery,
@@ -13,9 +15,16 @@ import {
   selectToggleTodo,
 } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
+import { columnStyle } from './columns';
+import type { DatePickTarget } from './DatePickerPopover';
 import { focusRow, ROW_BUTTON, TODO_LIST_ID } from './listFocus';
 import { TodoItem } from './TodoItem';
 import { TodoListHeader } from './TodoListHeader';
+
+// 달력(react-day-picker)은 날짜 칸을 처음 누를 때 불러온다 (첫 화면 1.5초 기준)
+const DatePickerPopover = lazy(() =>
+  import('./DatePickerPopover').then((m) => ({ default: m.DatePickerPopover })),
+);
 
 interface TodoListProps {
   onOpen: (id: string) => void;
@@ -32,7 +41,20 @@ export function TodoList({ onOpen, onDelete, onAddFirst }: TodoListProps) {
   const setProgress = useTodoStore(selectSetProgress);
   const resetFilter = useTodoStore(selectResetFilter);
 
-  const visible = useMemo(() => getVisibleTodos(todos, filter, query), [todos, filter, query]);
+  const columns = useTodoStore(selectColumns);
+  const [picker, setPicker] = useState<DatePickTarget | null>(null);
+  // 행에 넘기는 함수는 참조가 바뀌면 안 된다 (TodoItem memo)
+  const openPicker = useCallback(
+    (id: string, field: TodoDateField, anchor: HTMLElement) => setPicker({ id, field, anchor }),
+    [],
+  );
+  const closePicker = useCallback(() => setPicker(null), []);
+  const gridStyle = useMemo(() => columnStyle(columns), [columns]);
+
+  const visible = useMemo(
+    () => getVisibleTodos(todos, filter, query, new Date(), categories),
+    [todos, filter, query, categories],
+  );
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   // TodoItem이 memo라서 매 렌더 새 Date를 넘기면 1,000개가 모두 다시 그려진다.
   // 날짜 판정은 '오늘'만 알면 되므로 날짜가 바뀔 때만 새 값을 만든다 (PRD: 1,000개에서 100ms 이내)
@@ -95,8 +117,11 @@ export function TodoList({ onOpen, onDelete, onAddFirst }: TodoListProps) {
   }
 
   return (
-    <div>
+    <div style={gridStyle}>
       <TodoListHeader />
+      <Suspense fallback={null}>
+        {picker && <DatePickerPopover target={picker} onClose={closePicker} />}
+      </Suspense>
       <ul
         id={TODO_LIST_ID}
         aria-label={strings.list.heading}
@@ -111,6 +136,7 @@ export function TodoList({ onOpen, onDelete, onAddFirst }: TodoListProps) {
             now={now}
             onToggle={toggleTodo}
             onProgress={setProgress}
+            onPickDate={openPicker}
             onOpen={onOpen}
             onDelete={onDelete}
           />
