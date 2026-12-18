@@ -1,0 +1,288 @@
+/**
+ * 앱 상태의 단일 변경 지점 (CLAUDE.md: 상태는 이 파일에서만 변경).
+ * persist 미들웨어로 localStorage의 'todo-dashboard:v1' 키에 저장한다.
+ */
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { isValidLocalDate } from '@/lib/date';
+import { createSafeStorage, STORAGE_KEY } from '@/lib/storage';
+import { strings } from '@/lib/strings';
+import {
+  CATEGORY_COLORS,
+  DEFAULT_FILTER,
+  LIMITS,
+  type AppState,
+  type Category,
+  type CategoryColor,
+  type FilterState,
+  type Priority,
+  type ThemePreference,
+  type Todo,
+} from '@/types';
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** 사용자가 수정할 수 있는 필드. 값을 undefined로 주면 해당 필드를 비운다. */
+export type TodoPatch = Partial<
+  Pick<Todo, 'title' | 'note' | 'dueDate' | 'priority' | 'categoryId'>
+>;
+export type CategoryPatch = Partial<Pick<Category, 'name' | 'color'>>;
+
+/** 삭제 후 실행 취소(F-04)에 쓰는 정보 */
+export interface DeletedTodo {
+  todo: Todo;
+  index: number;
+}
+
+export type PersistedState = Omit<AppState, 'version'>;
+
+export interface TodoStoreState extends PersistedState {
+  /** 저장 실패 메시지. 저장되지 않으며 UI가 사용자에게 알린다. */
+  storageError: string | null;
+}
+
+export interface TodoStoreActions {
+  addTodo: (title: string, fields?: Omit<TodoPatch, 'title'>) => Result<Todo>;
+  updateTodo: (id: string, patch: TodoPatch) => Result<Todo>;
+  toggleTodo: (id: string) => void;
+  deleteTodo: (id: string) => DeletedTodo | null;
+  restoreTodo: (deleted: DeletedTodo) => void;
+  addCategory: (name: string, color: CategoryColor) => Result<Category>;
+  updateCategory: (id: string, patch: CategoryPatch) => Result<Category>;
+  deleteCategory: (id: string) => void;
+  setTheme: (theme: ThemePreference) => void;
+  setFilter: (patch: Partial<FilterState>) => void;
+  resetFilter: () => void;
+  clearStorageError: () => void;
+}
+
+export type TodoStore = TodoStoreState & TodoStoreActions;
+
+export const SCHEMA_VERSION: AppState['version'] = 1;
+
+export function createInitialState(): TodoStoreState {
+  return {
+    todos: [],
+    categories: [],
+    preferences: { theme: 'system', filter: { ...DEFAULT_FILTER } },
+    storageError: null,
+  };
+}
+
+/** 저장된 데이터를 현재 스키마로 바꾼다. 알 수 없는 버전은 빈 상태로 시작한다. */
+export function migrate(persisted: unknown, version: number): PersistedState {
+  if (version === SCHEMA_VERSION && persisted && typeof persisted === 'object') {
+    return persisted as PersistedState;
+  }
+  const { todos, categories, preferences } = createInitialState();
+  return { todos, categories, preferences };
+}
+
+// ---------- 검증 ----------
+
+const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+function validateTodoFields(patch: TodoPatch, categories: readonly Category[]): string | null {
+  if ('title' in patch) {
+    const title = patch.title?.trim() ?? '';
+    if (title.length === 0) return strings.errors.titleRequired;
+    if (title.length > LIMITS.titleMax) return strings.errors.titleTooLong;
+  }
+  if (patch.note !== undefined && patch.note.length > LIMITS.noteMax) {
+    return strings.errors.noteTooLong;
+  }
+  if (patch.dueDate !== undefined && !isValidLocalDate(patch.dueDate)) {
+    return strings.errors.invalidDate;
+  }
+  if (patch.categoryId !== undefined && !categories.some((c) => c.id === patch.categoryId)) {
+    return strings.errors.categoryNotFound;
+  }
+  return null;
+}
+
+function validateCategory(
+  name: string,
+  color: CategoryColor,
+  categories: readonly Category[],
+  selfId?: string,
+): string | null {
+  if (name.length === 0) return strings.errors.categoryNameRequired;
+  if (name.length > LIMITS.categoryNameMax) return strings.errors.categoryNameTooLong;
+  const lower = name.toLocaleLowerCase('ko-KR');
+  if (categories.some((c) => c.id !== selfId && c.name.toLocaleLowerCase('ko-KR') === lower)) {
+    return strings.errors.categoryNameDuplicate;
+  }
+  if (!CATEGORY_COLORS.includes(color)) return strings.errors.invalidColor;
+  return null;
+}
+
+/** patch를 적용하고, undefined로 지정된 선택 필드는 지운다 */
+function applyPatch(todo: Todo, patch: TodoPatch, now: string): Todo {
+  const next: Todo = { ...todo, ...patch, updatedAt: now };
+  if (patch.title !== undefined) next.title = patch.title.trim();
+  if ('note' in patch && patch.note === undefined) delete next.note;
+  if ('dueDate' in patch && patch.dueDate === undefined) delete next.dueDate;
+  if ('categoryId' in patch && patch.categoryId === undefined) delete next.categoryId;
+  return next;
+}
+
+const nowIso = () => new Date().toISOString();
+
+// ---------- 스토어 ----------
+
+export const useTodoStore = create<TodoStore>()(
+  persist(
+    (set, get) => ({
+      ...createInitialState(),
+
+      addTodo: (title, fields = {}) => {
+        const patch: TodoPatch = { ...fields, title };
+        const error = validateTodoFields(patch, get().categories);
+        if (error) return fail(error);
+        const now = nowIso();
+        const base: Todo = {
+          id: crypto.randomUUID(),
+          title: '',
+          priority: 'medium' satisfies Priority,
+          completed: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const todo = applyPatch(base, patch, now);
+        set((s) => ({ todos: [todo, ...s.todos] }));
+        return { ok: true, value: todo };
+      },
+
+      updateTodo: (id, patch) => {
+        const { todos, categories } = get();
+        const current = todos.find((t) => t.id === id);
+        if (!current) return fail(strings.errors.todoNotFound);
+        const error = validateTodoFields(patch, categories);
+        if (error) return fail(error);
+        const updated = applyPatch(current, patch, nowIso());
+        set((s) => ({ todos: s.todos.map((t) => (t.id === id ? updated : t)) }));
+        return { ok: true, value: updated };
+      },
+
+      toggleTodo: (id) => {
+        const now = nowIso();
+        set((s) => ({
+          todos: s.todos.map((t) => {
+            if (t.id !== id) return t;
+            if (t.completed) {
+              const { completedAt: _removed, ...rest } = t;
+              return { ...rest, completed: false, updatedAt: now };
+            }
+            return { ...t, completed: true, completedAt: now, updatedAt: now };
+          }),
+        }));
+      },
+
+      deleteTodo: (id) => {
+        const { todos } = get();
+        const index = todos.findIndex((t) => t.id === id);
+        const todo = todos[index];
+        if (!todo) return null;
+        set({ todos: todos.filter((t) => t.id !== id) });
+        return { todo, index };
+      },
+
+      restoreTodo: ({ todo, index }) => {
+        const { todos, categories } = get();
+        if (todos.some((t) => t.id === todo.id)) return;
+        let restored = todo;
+        if (todo.categoryId && !categories.some((c) => c.id === todo.categoryId)) {
+          const { categoryId: _removed, ...rest } = todo;
+          restored = rest;
+        }
+        const at = Math.min(Math.max(index, 0), todos.length);
+        set({ todos: [...todos.slice(0, at), restored, ...todos.slice(at)] });
+      },
+
+      addCategory: (rawName, color) => {
+        const { categories } = get();
+        if (categories.length >= LIMITS.categoryMax) return fail(strings.errors.categoryLimit);
+        const name = rawName.trim();
+        const error = validateCategory(name, color, categories);
+        if (error) return fail(error);
+        const category: Category = { id: crypto.randomUUID(), name, color };
+        set({ categories: [...categories, category] });
+        return { ok: true, value: category };
+      },
+
+      updateCategory: (id, patch) => {
+        const { categories } = get();
+        const current = categories.find((c) => c.id === id);
+        if (!current) return fail(strings.errors.categoryNotFound);
+        const next: Category = {
+          ...current,
+          name: patch.name?.trim() ?? current.name,
+          color: patch.color ?? current.color,
+        };
+        const error = validateCategory(next.name, next.color, categories, id);
+        if (error) return fail(error);
+        set({ categories: categories.map((c) => (c.id === id ? next : c)) });
+        return { ok: true, value: next };
+      },
+
+      // 카테고리를 지우면 할 일은 남기고 categoryId만 비운다 (PRD 데이터 모델)
+      deleteCategory: (id) => {
+        const now = nowIso();
+        set((s) => ({
+          categories: s.categories.filter((c) => c.id !== id),
+          todos: s.todos.map((t) => {
+            if (t.categoryId !== id) return t;
+            const { categoryId: _removed, ...rest } = t;
+            return { ...rest, updatedAt: now };
+          }),
+          preferences:
+            s.preferences.filter.categoryId === id
+              ? { ...s.preferences, filter: { ...s.preferences.filter, categoryId: null } }
+              : s.preferences,
+        }));
+      },
+
+      setTheme: (theme) => set((s) => ({ preferences: { ...s.preferences, theme } })),
+
+      setFilter: (patch) =>
+        set((s) => ({
+          preferences: { ...s.preferences, filter: { ...s.preferences.filter, ...patch } },
+        })),
+
+      resetFilter: () =>
+        set((s) => ({ preferences: { ...s.preferences, filter: { ...DEFAULT_FILTER } } })),
+
+      clearStorageError: () => set({ storageError: null }),
+    }),
+    {
+      name: STORAGE_KEY,
+      version: SCHEMA_VERSION,
+      storage: createJSONStorage(() =>
+        createSafeStorage(() => {
+          // 같은 오류를 다시 set하면 persist가 또 저장을 시도하므로 한 번만 기록한다
+          if (useTodoStore.getState().storageError === null) {
+            useTodoStore.setState({ storageError: strings.errors.storageFailed });
+          }
+        }),
+      ),
+      partialize: ({ todos, categories, preferences }): PersistedState => ({
+        todos,
+        categories,
+        preferences,
+      }),
+      migrate,
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<PersistedState>;
+        return {
+          ...current,
+          ...saved,
+          preferences: {
+            ...current.preferences,
+            ...saved.preferences,
+            filter: { ...current.preferences.filter, ...saved.preferences?.filter },
+          },
+        };
+      },
+    },
+  ),
+);

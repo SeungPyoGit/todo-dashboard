@@ -24,6 +24,11 @@ export default defineConfig([
     rules: {
       // CLAUDE.md: any 금지
       '@typescript-eslint/no-explicit-any': 'error',
+      // const { removed: _removed, ...rest } = obj 처럼 필드를 빼는 패턴 허용
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { ignoreRestSiblings: true, argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
     },
   },
   {

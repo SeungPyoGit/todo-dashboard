@@ -37,4 +37,18 @@ export const strings = {
     emptyTitle: '아직 할 일이 없어요',
     emptyAction: '첫 할 일 추가',
   },
+  errors: {
+    titleRequired: '제목을 입력해 주세요.',
+    titleTooLong: '제목은 200자 이하로 입력해 주세요.',
+    noteTooLong: '메모는 2,000자 이하로 입력해 주세요.',
+    invalidDate: '올바른 날짜가 아닙니다.',
+    todoNotFound: '할 일을 찾을 수 없습니다.',
+    categoryNotFound: '카테고리를 찾을 수 없습니다.',
+    categoryNameRequired: '카테고리 이름을 입력해 주세요.',
+    categoryNameTooLong: '카테고리 이름은 30자 이하로 입력해 주세요.',
+    categoryNameDuplicate: '같은 이름의 카테고리가 이미 있습니다.',
+    categoryLimit: '카테고리는 최대 20개까지 만들 수 있습니다.',
+    invalidColor: '선택할 수 없는 색입니다.',
+    storageFailed: '브라우저에 저장하지 못했습니다. 저장 공간을 확인해 주세요.',
+  },
 } as const;
