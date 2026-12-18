@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays,
   diffInDays,
+  formatFullDate,
+  formatRelativeDate,
+  getDueStatus,
   isDueToday,
   isoToLocalDate,
   isOverdue,
@@ -114,6 +117,42 @@ describe('lastNDays', () => {
       '2026-12-17',
       '2026-12-18',
     ]);
+  });
+});
+
+describe('getDueStatus', () => {
+  it.each([
+    [{ completed: false, dueDate: '2026-12-17' }, 'overdue'],
+    [{ completed: false, dueDate: '2026-12-18' }, 'today'],
+    [{ completed: false, dueDate: '2026-12-19' }, 'upcoming'],
+    [{ completed: true, dueDate: '2026-12-17' }, 'upcoming'],
+    [{ completed: false }, 'none'],
+  ] as const)('%o → %s', (todo, expected) => {
+    expect(getDueStatus(todo, FRI)).toBe(expected);
+  });
+});
+
+describe('formatRelativeDate / formatFullDate', () => {
+  const labels = {
+    today: '오늘',
+    tomorrow: '내일',
+    inDays: (n: number) => `${n}일 후`,
+    overdue: (n: number) => `${n}일 지남`,
+  };
+
+  it.each([
+    ['2026-12-18', '오늘'],
+    ['2026-12-19', '내일'],
+    ['2026-12-24', '6일 후'],
+    ['2026-12-25', '12월 25일'],
+    ['2026-12-17', '1일 지남'],
+    ['2026-11-18', '30일 지남'],
+  ])('%s → %s', (value, expected) => {
+    expect(formatRelativeDate(value, labels, FRI)).toBe(expected);
+  });
+
+  it('실제 날짜를 ko-KR 형식으로 쓴다', () => {
+    expect(formatFullDate('2026-12-18')).toBe('2026년 12월 18일 (금)');
   });
 });
 

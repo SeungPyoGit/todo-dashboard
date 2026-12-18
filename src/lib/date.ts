@@ -76,6 +76,59 @@ export function isOverdue(
   return !todo.completed && !!todo.dueDate && todo.dueDate < todayString(now);
 }
 
+export type DueStatus = 'overdue' | 'today' | 'upcoming' | 'none';
+
+/** 마감 상태: 색·아이콘 표시용 (F-05). 완료한 할 일은 'upcoming'/'none'만 가진다. */
+export function getDueStatus(
+  todo: Pick<Todo, 'completed' | 'dueDate'>,
+  now: Date = new Date(),
+): DueStatus {
+  if (!todo.dueDate) return 'none';
+  if (todo.completed) return 'upcoming';
+  if (isOverdue(todo, now)) return 'overdue';
+  if (isDueToday(todo, now)) return 'today';
+  return 'upcoming';
+}
+
+// Intl의 ko-KR 출력은 ICU 버전마다 요일 괄호 등이 달라서 직접 조립한다
+const KO_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+/** '2026년 12월 18일 (금)' — 마우스를 올렸을 때 보이는 실제 날짜 */
+export function formatFullDate(value: string): string {
+  const d = parseLocalDate(value);
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${KO_WEEKDAYS[d.getDay()]})`;
+}
+
+/** '12월 25일' */
+export function formatMonthDay(value: string): string {
+  const d = parseLocalDate(value);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+export interface RelativeLabels {
+  today: string;
+  tomorrow: string;
+  inDays: (n: number) => string;
+  overdue: (n: number) => string;
+}
+
+/**
+ * 상대 날짜 표기: '오늘', '내일', 'N일 후'(7일 미만), 'N일 지남', 그 밖에는 'M월 D일'.
+ * 문구는 strings.ts에서 받는다.
+ */
+export function formatRelativeDate(
+  value: string,
+  labels: RelativeLabels,
+  now: Date = new Date(),
+): string {
+  const diff = diffInDays(todayString(now), value);
+  if (diff === 0) return labels.today;
+  if (diff === 1) return labels.tomorrow;
+  if (diff < 0) return labels.overdue(-diff);
+  if (diff < 7) return labels.inDays(diff);
+  return formatMonthDay(value);
+}
+
 /** 오늘 마감 (완료 여부와 무관하게 마감일이 오늘) */
 export function isDueToday(todo: Pick<Todo, 'dueDate'>, now: Date = new Date()): boolean {
   return todo.dueDate === todayString(now);

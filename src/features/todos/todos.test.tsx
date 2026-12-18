@@ -1,0 +1,233 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { strings } from '@/lib/strings';
+import { makeCategory, makeTodo } from '@/test/factories';
+import { renderApp, store } from '@/test/renderApp';
+
+const quickAdd = () => screen.getByRole('textbox', { name: strings.todo.quickAddLabel });
+const list = () => screen.getByRole('list', { name: strings.list.heading });
+const itemTitles = () =>
+  within(list())
+    .getAllByRole('button', { name: /상세 보기$/ })
+    .map((b) => b.querySelector('[data-slot="todo-title"]')?.textContent);
+
+beforeEach(() => {
+  // 날짜 표기를 고정한다 (2026-12-18 금요일). 타이머는 실제 것을 써서 user-event가 동작하게 한다.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 18, 9, 0));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('빠른 입력 (F-01)', () => {
+  it('제목을 입력하고 Enter를 누르면 목록에 추가되고 입력창이 비워진다', async () => {
+    const { user } = renderApp();
+    await user.type(quickAdd(), '장보기{Enter}');
+
+    expect(within(list()).getByText('장보기')).toBeInTheDocument();
+    expect(quickAdd()).toHaveValue('');
+    expect(store().todos[0]).toMatchObject({ title: '장보기', priority: 'medium' });
+  });
+
+  it('빈 제목은 저장하지 않고 오류 메시지를 보여 준다', async () => {
+    const { user } = renderApp();
+    await user.type(quickAdd(), '   {Enter}');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(strings.errors.titleRequired);
+    expect(quickAdd()).toHaveAttribute('aria-invalid', 'true');
+    expect(store().todos).toHaveLength(0);
+
+    await user.type(quickAdd(), 'a');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it("'새 할 일'과 '첫 할 일 추가' 버튼은 입력창에 포커스를 준다", async () => {
+    const { user } = renderApp();
+    await user.click(screen.getByRole('button', { name: strings.list.emptyAction }));
+    expect(quickAdd()).toHaveFocus();
+
+    quickAdd().blur();
+    await user.click(screen.getByRole('button', { name: new RegExp(strings.header.newTodo) }));
+    expect(quickAdd()).toHaveFocus();
+  });
+});
+
+describe('빈 상태', () => {
+  it('할 일이 없으면 안내 문구를 보여 준다', () => {
+    renderApp();
+    expect(screen.getByText(strings.list.emptyTitle)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: strings.list.heading })).not.toBeInTheDocument();
+  });
+});
+
+describe('완료 토글 (F-03)', () => {
+  it('체크하면 completedAt이 기록되고 목록 하단으로 이동한다. 해제하면 원래 자리로 돌아온다', async () => {
+    const todos = [makeTodo({ title: 'A' }), makeTodo({ title: 'B' }), makeTodo({ title: 'C' })];
+    const { user } = renderApp({ todos });
+
+    await user.click(screen.getByRole('checkbox', { name: strings.todo.toggle('A') }));
+
+    expect(store().todos[0]).toMatchObject({ completed: true, completedAt: expect.any(String) });
+    expect(itemTitles()).toEqual(['B', 'C', 'A']);
+    expect(screen.getByRole('checkbox', { name: strings.todo.toggle('A') })).toBeChecked();
+
+    await user.click(screen.getByRole('checkbox', { name: strings.todo.toggle('A') }));
+    expect(store().todos[0]).not.toHaveProperty('completedAt');
+    expect(itemTitles()).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('삭제와 실행 취소 (F-04)', () => {
+  it('삭제하면 토스트가 뜨고, 실행 취소를 누르면 원래 위치로 복구된다', async () => {
+    const todos = [makeTodo({ title: 'A' }), makeTodo({ title: 'B' }), makeTodo({ title: 'C' })];
+    const { user } = renderApp({ todos });
+
+    await user.click(screen.getByRole('button', { name: strings.todo.remove('B') }));
+
+    expect(itemTitles()).toEqual(['A', 'C']);
+    expect(await screen.findByText(strings.todo.deleted)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: strings.todo.undo }));
+
+    expect(itemTitles()).toEqual(['A', 'B', 'C']);
+    expect(store().todos.map((t) => t.title)).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('마감일 표시 (F-05)', () => {
+  it('오늘 마감은 주황, 지난 마감(미완료)은 빨강 상태로 표시하고 상대 날짜를 쓴다', () => {
+    renderApp({
+      todos: [
+        makeTodo({ title: '오늘 것', dueDate: '2026-12-18' }),
+        makeTodo({ title: '지난 것', dueDate: '2026-12-15' }),
+        makeTodo({ title: '지난 완료', dueDate: '2026-12-15', completed: true }),
+        makeTodo({ title: '내일 것', dueDate: '2026-12-19' }),
+      ],
+    });
+
+    const timeOf = (title: string) =>
+      within(screen.getByRole('button', { name: strings.todo.open(title) })).getByText(
+        (_, el) => el?.tagName === 'TIME',
+      );
+
+    expect(timeOf('오늘 것')).toHaveAttribute('data-status', 'today');
+    expect(timeOf('오늘 것')).toHaveTextContent('오늘');
+    expect(timeOf('지난 것')).toHaveAttribute('data-status', 'overdue');
+    expect(timeOf('지난 것')).toHaveTextContent('3일 지남');
+    expect(timeOf('지난 것')).toHaveAttribute('title', '2026년 12월 15일 (화)');
+    expect(timeOf('지난 완료')).toHaveAttribute('data-status', 'upcoming');
+    expect(timeOf('내일 것')).toHaveTextContent('내일');
+  });
+});
+
+describe('상세 패널 (F-02)', () => {
+  it('항목을 누르면 열리고, 제목·메모·우선순위 변경이 즉시 저장되며, Esc로 닫힌다', async () => {
+    const { user } = renderApp({ todos: [makeTodo({ title: '보고서' })] });
+
+    await user.click(screen.getByRole('button', { name: strings.todo.open('보고서') }));
+    const panel = await screen.findByRole('dialog', { name: strings.detail.heading });
+
+    const title = within(panel).getByRole('textbox', { name: strings.detail.title });
+    await user.clear(title);
+    expect(within(panel).getByRole('alert')).toHaveTextContent(strings.errors.titleRequired);
+    expect(store().todos[0]?.title).toBe('보고서'); // 빈 제목은 저장 안 됨
+    await user.type(title, '주간 보고서');
+    expect(store().todos[0]?.title).toBe('주간 보고서');
+
+    await user.type(
+      within(panel).getByRole('textbox', { name: strings.detail.note }),
+      '금요일까지',
+    );
+    expect(store().todos[0]?.note).toBe('금요일까지');
+
+    await user.click(within(panel).getByRole('combobox', { name: strings.detail.priority }));
+    await user.click(await screen.findByRole('option', { name: strings.priority.high }));
+    expect(store().todos[0]?.priority).toBe('high');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(list()).getByText('주간 보고서')).toBeInTheDocument();
+  });
+
+  it('날짜 선택기로 마감일을 지정하고 지울 수 있다', async () => {
+    const { user } = renderApp({ todos: [makeTodo({ title: '보고서' })] });
+    await user.click(screen.getByRole('button', { name: strings.todo.open('보고서') }));
+    const panel = await screen.findByRole('dialog');
+
+    await user.click(within(panel).getByRole('button', { name: strings.detail.dueDate }));
+    const calendar = await screen.findByRole('grid');
+    await user.click(within(calendar).getByRole('button', { name: /12월 24일/ }));
+
+    expect(store().todos[0]?.dueDate).toBe('2026-12-24');
+    expect(within(panel).getByText('2026년 12월 24일 (목)')).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: strings.detail.clearDate }));
+    expect(store().todos[0]).not.toHaveProperty('dueDate');
+  });
+
+  it('패널에서 삭제하면 패널이 닫히고 실행 취소 토스트가 뜬다', async () => {
+    const { user } = renderApp({ todos: [makeTodo({ title: '보고서' })] });
+    await user.click(screen.getByRole('button', { name: strings.todo.open('보고서') }));
+    const panel = await screen.findByRole('dialog');
+
+    await user.click(within(panel).getByRole('button', { name: strings.detail.delete }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(store().todos).toHaveLength(0);
+    expect(await screen.findByText(strings.todo.deleted)).toBeInTheDocument();
+  });
+});
+
+describe('카테고리 (F-07)', () => {
+  it('사이드바에서 만들고, 상세 패널에서 지정하고, 지우면 할 일은 남는다', async () => {
+    const { user } = renderApp({ todos: [makeTodo({ title: '보고서' })] });
+
+    await user.type(screen.getByRole('textbox', { name: strings.categories.nameLabel }), '업무');
+    await user.click(screen.getByRole('radio', { name: strings.categories.colors.violet }));
+    await user.click(screen.getByRole('button', { name: strings.categories.add }));
+    expect(store().categories[0]).toMatchObject({ name: '업무', color: 'violet' });
+
+    await user.click(screen.getByRole('button', { name: strings.todo.open('보고서') }));
+    const panel = await screen.findByRole('dialog');
+    await user.click(within(panel).getByRole('combobox', { name: strings.detail.category }));
+    await user.click(await screen.findByRole('option', { name: '업무' }));
+    expect(store().todos[0]?.categoryId).toBe(store().categories[0]?.id);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(
+      within(screen.getByRole('button', { name: strings.todo.open('보고서') })).getByText('업무'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: strings.categories.remove('업무') }));
+    expect(store().categories).toHaveLength(0);
+    expect(store().todos).toHaveLength(1);
+    expect(store().todos[0]).not.toHaveProperty('categoryId');
+  });
+
+  it('중복 이름은 오류를 보여 준다', async () => {
+    const { user } = renderApp({ categories: [makeCategory({ name: '업무' })] });
+    await user.type(
+      screen.getByRole('textbox', { name: strings.categories.nameLabel }),
+      '업무{Enter}',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(strings.errors.categoryNameDuplicate);
+  });
+});
+
+describe('로컬 저장 실패 알림', () => {
+  it('저장에 실패하면 오류 토스트를 보여 준다', async () => {
+    const { user } = renderApp();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    });
+
+    await user.type(quickAdd(), '장보기{Enter}');
+
+    expect(await screen.findByText(strings.errors.storageFailed)).toBeInTheDocument();
+    expect(within(list()).getByText('장보기')).toBeInTheDocument();
+    setItem.mockRestore();
+  });
+});
