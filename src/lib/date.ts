@@ -108,6 +108,14 @@ export function formatMonthDay(value: string): string {
   return strings.date.monthDay(d.getMonth() + 1, d.getDate());
 }
 
+/** 목록 칸용 짧은 날짜: 올해면 '12월 25일', 아니면 '25. 12. 25.' */
+export function formatShortDate(value: string, now: Date = new Date()): string {
+  const d = parseLocalDate(value);
+  return d.getFullYear() === now.getFullYear()
+    ? formatMonthDay(value)
+    : strings.date.short(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
 export interface RelativeLabels {
   today: string;
   tomorrow: string;

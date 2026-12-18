@@ -43,6 +43,12 @@ test.describe('반응형', () => {
     const l = await layout(page);
     expect(l.cardRows).toBe(2);
     expect(l.chartsStacked).toBe(true);
+    // 할 일 목록은 머리글 없이 카드 형태: 진행사항이 제목 아래 줄에 온다
+    await expect(page.getByText('진행사항', { exact: true })).toBeHidden();
+    const firstRow = page.getByRole('list', { name: '할 일 목록' }).getByRole('listitem').first();
+    const title = await box(firstRow.locator('[data-slot="todo-title"]'));
+    const select = await box(firstRow.locator('[data-slot="todo-progress"]'));
+    expect(select.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
     await page.screenshot({ path: info.outputPath('360-dashboard.png'), fullPage: true });
 
     // 메뉴로 사이드바를 열어 보기를 바꾸고 카테고리를 만든다
@@ -90,6 +96,15 @@ test.describe('반응형', () => {
     expect(l.chartsStacked).toBe(false);
     expect(Math.round(l.weekly.y)).toBe(Math.round(l.progress.y));
     expect(l.weekly.width / l.progress.width).toBeGreaterThan(1.8); // 2:1 배치
+
+    // 할 일 목록: 컬럼 머리글이 보이고, 모든 줄의 진행사항 칸이 머리글과 같은 x에서 시작한다
+    const header = page.getByText('진행사항', { exact: true });
+    await expect(header).toBeVisible();
+    const headerX = Math.round((await box(header)).x);
+    const selects = page.locator('[data-slot="todo-progress"]');
+    for (let i = 0; i < (await selects.count()); i++) {
+      expect(Math.round((await box(selects.nth(i))).x)).toBe(headerX);
+    }
     await page.screenshot({ path: info.outputPath('1440-dashboard.png'), fullPage: true });
 
     await page.getByRole('button', { name: '"분기 예산 검토" 상세 보기' }).click();

@@ -85,6 +85,60 @@ describe('완료 토글 (F-03)', () => {
   });
 });
 
+describe('목록 컬럼과 진행사항', () => {
+  it('등록일·완료일·비고·우선순위·카테고리를 각 줄에 표시한다', () => {
+    const work = makeCategory({ name: '업무' });
+    renderApp({
+      categories: [work],
+      todos: [
+        makeTodo({
+          title: '보고서',
+          note: '팀장님 검토 필요',
+          priority: 'high',
+          categoryId: work.id,
+          createdAt: new Date(2026, 11, 10, 9).toISOString(),
+          completed: true,
+          completedAt: new Date(2026, 11, 17, 18).toISOString(),
+        }),
+        makeTodo({ title: '작년 일', createdAt: new Date(2025, 11, 1, 9).toISOString() }),
+      ],
+    });
+
+    const row = rowOf('보고서');
+    expect(row).toHaveTextContent(`${strings.list.columns.createdAt} 12월 10일`);
+    expect(row).toHaveTextContent(`${strings.list.columns.completedAt} 12월 17일`);
+    expect(row).toHaveTextContent('팀장님 검토 필요');
+    expect(row).toHaveTextContent(strings.priority.high);
+    expect(row).toHaveTextContent('업무');
+    // 다른 해는 연도를 붙인다
+    expect(rowOf('작년 일')).toHaveTextContent('25. 12. 1.');
+  });
+
+  it('진행사항을 대기 → 진행 중 → 완료로 바꾸면 완료 체크와 완료일이 함께 바뀐다', async () => {
+    const { user } = renderApp({ todos: [makeTodo({ title: 'A' })] });
+    const select = () => screen.getByRole('combobox', { name: strings.todo.progress('A') });
+    const checkbox = () => screen.getByRole('checkbox', { name: strings.todo.toggle('A') });
+
+    expect(select()).toHaveValue('todo');
+
+    await user.selectOptions(select(), 'doing');
+    expect(store().todos[0]).toMatchObject({ completed: false, startedAt: expect.any(String) });
+    expect(checkbox()).not.toBeChecked();
+
+    await user.selectOptions(select(), 'done');
+    expect(store().todos[0]).toMatchObject({ completed: true, completedAt: expect.any(String) });
+    expect(checkbox()).toBeChecked();
+    expect(rowOf('A')).toHaveTextContent(`${strings.list.columns.completedAt} 12월 18일`);
+
+    // 체크를 풀면 시작 기록이 남아 있어 '진행 중'으로 돌아간다
+    await user.click(checkbox());
+    expect(select()).toHaveValue('doing');
+
+    await user.selectOptions(select(), 'todo');
+    expect(store().todos[0]).not.toHaveProperty('startedAt');
+  });
+});
+
 describe('삭제와 실행 취소 (F-04)', () => {
   it('삭제하면 토스트가 뜨고, 실행 취소를 누르면 원래 위치로 복구된다', async () => {
     const todos = [makeTodo({ title: 'A' }), makeTodo({ title: 'B' }), makeTodo({ title: 'C' })];
@@ -114,7 +168,9 @@ describe('마감일 표시 (F-05)', () => {
     });
 
     const timeOf = (title: string) =>
-      within(rowOf(title)).getByText((_, el) => el?.tagName === 'TIME');
+      within(rowOf(title)).getByText(
+        (_, el) => el?.tagName === 'TIME' && el.hasAttribute('data-status'),
+      );
 
     expect(timeOf('오늘 것')).toHaveAttribute('data-status', 'today');
     expect(timeOf('오늘 것')).toHaveTextContent('오늘');

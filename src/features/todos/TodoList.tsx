@@ -8,12 +8,14 @@ import {
   selectFilter,
   selectResetFilter,
   selectSearchQuery,
+  selectSetProgress,
   selectTodos,
   selectToggleTodo,
 } from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
 import { focusRow, ROW_BUTTON, TODO_LIST_ID } from './listFocus';
 import { TodoItem } from './TodoItem';
+import { TodoListHeader } from './TodoListHeader';
 
 interface TodoListProps {
   onOpen: (id: string) => void;
@@ -27,6 +29,7 @@ export function TodoList({ onOpen, onDelete, onAddFirst }: TodoListProps) {
   const filter = useTodoStore(selectFilter);
   const query = useTodoStore(selectSearchQuery);
   const toggleTodo = useTodoStore(selectToggleTodo);
+  const setProgress = useTodoStore(selectSetProgress);
   const resetFilter = useTodoStore(selectResetFilter);
 
   const visible = useMemo(() => getVisibleTodos(todos, filter, query), [todos, filter, query]);
@@ -92,23 +95,27 @@ export function TodoList({ onOpen, onDelete, onAddFirst }: TodoListProps) {
   }
 
   return (
-    <ul
-      id={TODO_LIST_ID}
-      aria-label={strings.list.heading}
-      className="divide-y"
-      onKeyDown={handleKeyDown}
-    >
-      {visible.map((todo) => (
-        <TodoItem
-          key={todo.id}
-          todo={todo}
-          category={todo.categoryId ? categoryById.get(todo.categoryId) : undefined}
-          now={now}
-          onToggle={toggleTodo}
-          onOpen={onOpen}
-          onDelete={onDelete}
-        />
-      ))}
-    </ul>
+    <div>
+      <TodoListHeader />
+      <ul
+        id={TODO_LIST_ID}
+        aria-label={strings.list.heading}
+        className="divide-y"
+        onKeyDown={handleKeyDown}
+      >
+        {visible.map((todo) => (
+          <TodoItem
+            key={todo.id}
+            todo={todo}
+            category={todo.categoryId ? categoryById.get(todo.categoryId) : undefined}
+            now={now}
+            onToggle={toggleTodo}
+            onProgress={setProgress}
+            onOpen={onOpen}
+            onDelete={onDelete}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }

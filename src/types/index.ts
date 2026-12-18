@@ -11,9 +11,17 @@ export interface Todo {
   categoryId?: string;
   completed: boolean;
   completedAt?: string; // ISO 8601, 완료 시각
+  startedAt?: string; // ISO 8601, '진행 중'으로 바꾼 시각 (진행사항 3단계의 근거)
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }
+
+/**
+ * 진행사항 3단계. 따로 저장하지 않고 completed·startedAt에서 계산한다(lib/progress.ts):
+ * 완료면 'done', 시작했으면 'doing', 아니면 'todo'. 그래서 기존 데이터도 변환 없이 그대로 읽힌다.
+ */
+export type Progress = 'todo' | 'doing' | 'done';
+export const PROGRESS_STEPS: readonly Progress[] = ['todo', 'doing', 'done'];
 
 export interface Category {
   id: string;

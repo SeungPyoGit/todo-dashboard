@@ -94,10 +94,15 @@ test('시나리오 2 · 빠른 입력: N → 제목 → Enter로 1초 안에 추
   expect(Date.now() - start).toBeLessThan(1000);
   await expect(input).toHaveValue(''); // 다음 항목을 바로 칠 수 있다
 
-  // 제목만으로 생성: 마감일 없음, 우선순위 기본 '보통'(표시 없음)
+  // 제목만으로 생성: 마감일 없음, 우선순위 기본 '보통', 진행사항 '대기', 등록일 오늘
   const row = list(page).getByRole('listitem').filter({ hasText: '발표 자료 검토' });
-  await expect(row.locator('time')).toHaveCount(0);
+  const due = row.locator('time[data-status]');
+  await expect(due).toHaveCount(0);
   await expect(row).not.toContainText(/높음|낮음/);
+  await expect(row.getByRole('combobox', { name: '"발표 자료 검토" 진행사항' })).toHaveValue(
+    'todo',
+  );
+  await expect(row).toContainText(/등록일 \d+월 \d+일/);
 
   // 나중에 상세 패널에서 마감일(오늘)과 우선순위(높음)를 채운다
   await page.getByRole('button', { name: '"발표 자료 검토" 상세 보기' }).click();
@@ -111,7 +116,7 @@ test('시나리오 2 · 빠른 입력: N → 제목 → Enter로 1초 안에 추
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
 
-  await expect(row.locator('time')).toHaveText(/오늘$/);
+  await expect(due).toHaveText(/오늘$/);
   await expect(row).toContainText('높음');
   await expect(cardValue(page, '오늘 마감')).toHaveText('3');
 

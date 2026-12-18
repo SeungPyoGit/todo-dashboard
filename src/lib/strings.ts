@@ -99,6 +99,18 @@ export const strings = {
   },
   list: {
     heading: '할 일 목록',
+    columns: {
+      createdAt: '등록일',
+      completedAt: '완료일',
+      title: '내용',
+      progress: '진행사항',
+      dueDate: '마감일',
+      priority: '우선순위',
+      category: '카테고리',
+      note: '비고',
+    },
+    empty: '–',
+    none: '없음',
     emptyTitle: '아직 할 일이 없어요',
     emptyAction: '첫 할 일 추가',
   },
@@ -107,6 +119,7 @@ export const strings = {
     quickAddPlaceholder: '할 일을 입력하고 Enter',
     quickAddSubmit: '추가',
     toggle: (title: string) => `"${title}" 완료`,
+    progress: (title: string) => `"${title}" 진행사항`,
     open: (title: string) => `"${title}" 상세 보기`,
     remove: (title: string) => `"${title}" 삭제`,
     deleted: '할 일을 삭제했습니다',
@@ -115,6 +128,11 @@ export const strings = {
     priorityPrefix: '우선순위',
     categoryPrefix: '카테고리',
     duePrefix: '마감',
+  },
+  progress: {
+    todo: '대기',
+    doing: '진행 중',
+    done: '완료',
   },
   priority: {
     high: '높음',
@@ -132,6 +150,8 @@ export const strings = {
     weekdays: ['일', '월', '화', '수', '목', '금', '토'] as const,
     full: (y: number, m: number, d: number, weekday: string) => `${y}년 ${m}월 ${d}일 (${weekday})`,
     monthDay: (m: number, d: number) => `${m}월 ${d}일`,
+    /** 올해가 아닌 날짜의 짧은 표기 '25. 12. 18.' */
+    short: (y: number, m: number, d: number) => `${String(y).slice(-2)}. ${m}. ${d}.`,
   },
   common: {
     close: '닫기',
@@ -139,9 +159,10 @@ export const strings = {
   detail: {
     heading: '할 일 상세',
     description: '변경 내용은 바로 저장됩니다.',
-    title: '제목',
-    note: '메모',
-    notePlaceholder: '메모를 입력하세요',
+    title: '내용',
+    progress: '진행사항',
+    note: '비고',
+    notePlaceholder: '비고를 입력하세요',
     dueDate: '마감일',
     pickDate: '날짜 선택',
     clearDate: '마감일 지우기',
@@ -171,7 +192,7 @@ export const strings = {
   errors: {
     titleRequired: '제목을 입력해 주세요.',
     titleTooLong: '제목은 200자 이하로 입력해 주세요.',
-    noteTooLong: '메모는 2,000자 이하로 입력해 주세요.',
+    noteTooLong: '비고는 2,000자 이하로 입력해 주세요.',
     invalidDate: '올바른 날짜가 아닙니다.',
     todoNotFound: '할 일을 찾을 수 없습니다.',
     categoryNotFound: '카테고리를 찾을 수 없습니다.',

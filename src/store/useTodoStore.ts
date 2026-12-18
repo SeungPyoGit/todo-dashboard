@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { normalizeCategoryColor } from '@/lib/categoryColors';
 import { isValidLocalDate } from '@/lib/date';
+import { withProgress } from '@/lib/progress';
 import { createSafeStorage, STORAGE_KEY } from '@/lib/storage';
 import { strings } from '@/lib/strings';
 import {
@@ -17,6 +18,7 @@ import {
   type CategoryColor,
   type FilterState,
   type Priority,
+  type Progress,
   type ThemePreference,
   type Todo,
 } from '@/types';
@@ -48,6 +50,8 @@ export interface TodoStoreActions {
   addTodo: (title: string, fields?: Omit<TodoPatch, 'title'>) => Result<Todo>;
   updateTodo: (id: string, patch: TodoPatch) => Result<Todo>;
   toggleTodo: (id: string) => void;
+  /** 진행사항 3단계 변경 (대기·진행 중·완료) */
+  setProgress: (id: string, progress: Progress) => void;
   deleteTodo: (id: string) => DeletedTodo | null;
   restoreTodo: (deleted: DeletedTodo) => void;
   addCategory: (name: string, color: CategoryColor) => Result<Category>;
@@ -171,6 +175,7 @@ export const useTodoStore = create<TodoStore>()(
         return { ok: true, value: updated };
       },
 
+      // 완료를 풀면 시작 기록(startedAt) 여부에 따라 '진행 중' 또는 '대기'로 돌아간다
       toggleTodo: (id) => {
         const now = nowIso();
         set((s) => ({
@@ -182,6 +187,13 @@ export const useTodoStore = create<TodoStore>()(
             }
             return { ...t, completed: true, completedAt: now, updatedAt: now };
           }),
+        }));
+      },
+
+      setProgress: (id, progress) => {
+        const now = nowIso();
+        set((s) => ({
+          todos: s.todos.map((t) => (t.id === id ? withProgress(t, progress, now) : t)),
         }));
       },
 

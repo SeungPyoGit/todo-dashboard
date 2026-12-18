@@ -22,6 +22,7 @@ export const selectCategoryById = (id: string) => (s: TodoStore) =>
 export const selectAddTodo = (s: TodoStore) => s.addTodo;
 export const selectUpdateTodo = (s: TodoStore) => s.updateTodo;
 export const selectToggleTodo = (s: TodoStore) => s.toggleTodo;
+export const selectSetProgress = (s: TodoStore) => s.setProgress;
 export const selectDeleteTodo = (s: TodoStore) => s.deleteTodo;
 export const selectRestoreTodo = (s: TodoStore) => s.restoreTodo;
 export const selectAddCategory = (s: TodoStore) => s.addCategory;

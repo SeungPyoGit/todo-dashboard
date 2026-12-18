@@ -4,6 +4,7 @@ import {
   diffInDays,
   formatFullDate,
   formatRelativeDate,
+  formatShortDate,
   getDueStatus,
   isDueToday,
   isoToLocalDate,
@@ -153,6 +154,13 @@ describe('formatRelativeDate / formatFullDate', () => {
 
   it('실제 날짜를 ko-KR 형식으로 쓴다', () => {
     expect(formatFullDate('2026-12-18')).toBe('2026년 12월 18일 (금)');
+  });
+});
+
+describe('formatShortDate', () => {
+  it('올해는 월·일만, 다른 해는 두 자리 연도를 붙인다', () => {
+    expect(formatShortDate('2026-03-05', FRI)).toBe('3월 5일');
+    expect(formatShortDate('2025-12-18', FRI)).toBe('25. 12. 18.');
   });
 });
 

@@ -25,9 +25,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { CATEGORY_BG_CLASS } from '@/lib/categoryColors';
 import { formatFullDate, parseLocalDate, toLocalDateString } from '@/lib/date';
 import { strings } from '@/lib/strings';
-import { selectCategories, selectTodoById, selectUpdateTodo } from '@/store/selectors';
+import { getProgress } from '@/lib/progress';
+import {
+  selectCategories,
+  selectSetProgress,
+  selectTodoById,
+  selectUpdateTodo,
+} from '@/store/selectors';
 import { useTodoStore } from '@/store/useTodoStore';
-import { LIMITS, type Priority, type Todo } from '@/types';
+import { LIMITS, PROGRESS_STEPS, type Priority, type Progress, type Todo } from '@/types';
 
 const NO_CATEGORY = '__none__';
 const PRIORITIES: Priority[] = ['high', 'medium', 'low'];
@@ -57,6 +63,7 @@ export function TodoDetailPanel({ todoId, onClose, onDelete }: TodoDetailPanelPr
 
 function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) => void }) {
   const updateTodo = useTodoStore(selectUpdateTodo);
+  const setProgress = useTodoStore(selectSetProgress);
   const categories = useTodoStore(selectCategories);
   const [titleDraft, setTitleDraft] = useState(todo.title);
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -67,6 +74,7 @@ function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) =
     titleError: useId(),
     note: useId(),
     noteError: useId(),
+    progress: useId(),
     priority: useId(),
     category: useId(),
     due: useId(),
@@ -107,6 +115,25 @@ function DetailFields({ todo, onDelete }: { todo: Todo; onDelete: (id: string) =
               {titleError}
             </p>
           )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={ids.progress}>{strings.detail.progress}</Label>
+          <Select
+            value={getProgress(todo)}
+            onValueChange={(value) => setProgress(todo.id, value as Progress)}
+          >
+            <SelectTrigger id={ids.progress} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PROGRESS_STEPS.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {strings.progress[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-1.5">

@@ -155,6 +155,29 @@ describe('toggleTodo (F-03)', () => {
   });
 });
 
+describe('setProgress (진행사항)', () => {
+  it('진행 중이면 시작 시각, 완료면 완료 시각을 기록하고 다른 할 일은 건드리지 않는다', () => {
+    const a = addOk('a');
+    const b = addOk('b');
+    vi.setSystemTime(new Date(2026, 11, 18, 10));
+
+    store().setProgress(a.id, 'doing');
+    const started = store().todos.find((t) => t.id === a.id);
+    expect(started).toMatchObject({
+      completed: false,
+      startedAt: new Date(2026, 11, 18, 10).toISOString(),
+    });
+
+    store().setProgress(a.id, 'done');
+    expect(store().todos.find((t) => t.id === a.id)).toMatchObject({
+      completed: true,
+      completedAt: new Date(2026, 11, 18, 10).toISOString(),
+      startedAt: started?.startedAt,
+    });
+    expect(store().todos.find((t) => t.id === b.id)).toEqual(b);
+  });
+});
+
 describe('deleteTodo / restoreTodo (F-04)', () => {
   it('삭제 후 실행 취소하면 원래 위치로 복구된다', () => {
     const c = addOk('c');
